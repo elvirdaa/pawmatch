@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="id">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <title>Cari Hewan | PawMatch</title>
+
+    <!-- Bootstrap CSS -->
+    <link
+        href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+        rel="stylesheet"
+    >
+
+    <!-- Google Fonts -->
+    <link
+        href="https://fonts.googleapis.com/css2?family=Fraunces:wght@700&family=Nunito:wght@400;700;800&display=swap"
+        rel="stylesheet"
+    >
+    <link href="css/style.css" rel="stylesheet">
+
+</head>
+
+<body>
+
+    <!-- Navbar -->
+    <div id="nav"></div>
+
+
+    <!-- Main Content -->
+    <div class="container py-4">
+
+        <!-- Page Title -->
+        <div>
+            <h1>Cari Sahabat Bulu Impianmu</h1>
+
+            <span id="n" hidden></span>
+        </div>
+
+
+        <!-- Search Input -->
+        <input
+            id="q"
+            class="form-control my-3"
+            type="text"
+            placeholder="Cari berdasarkan nama, ras, atau kota..."
+        >
+
+
+        <!-- Search Layout -->
+        <div class="row g-4">
+
+            <!-- Sidebar Filter -->
+            <aside class="col-lg-3">
+
+                <div class="filter">
+
+                    <b class="serif">
+                        Filter Pencarian
+                    </b>
+
+
+                    <!-- Animal Type -->
+                    <h6>JENIS HEWAN</h6>
+
+                    <div class="form-check">
+
+                        <input
+                            class="form-check-input f"
+                            type="checkbox"
+                            value="Anjing"
+                            id="a"
+                        >
+
+                        <label
+                            for="a"
+                            class="form-check-label"
+                        >
+                            Anjing
+                        </label>
+
+                    </div>
+
+                    <div class="form-check">
+
+                        <input
+                            class="form-check-input f"
+                            type="checkbox"
+                            value="Kucing"
+                            id="k"
+                        >
+
+                        <label
+                            for="k"
+                            class="form-check-label"
+                        >
+                            Kucing
+                        </label>
+
+                    </div>
+
+
+                    <!-- Gender -->
+                    <h6>GENDER</h6>
+
+                    <select id="g" class="form-select">
+
+                        <option value="">
+                            Semua
+                        </option>
+
+                        <option>
+                            Jantan
+                        </option>
+
+                        <option>
+                            Betina
+                        </option>
+
+                    </select>
+
+
+                    <!-- Health Status -->
+                    <h6>KESEHATAN</h6>
+
+                    <div class="form-check">
+
+                        <input
+                            class="form-check-input"
+                            type="checkbox"
+                            checked
+                            disabled
+                        >
+
+                        <label class="form-check-label">
+                            Sudah vaksin lengkap
+                        </label>
+
+                    </div>
+
+                    <div class="form-check">
+
+                        <input
+                            class="form-check-input"
+                            type="checkbox"
+                            checked
+                            disabled
+                        >
+
+                        <label class="form-check-label">
+                            Sudah steril
+                        </label>
+
+                    </div>
+
+
+                    <!-- Apply Filter Button -->
+                    <button
+                        class="btn btn-brand w-100 mt-3"
+                        onclick="render()"
+                    >
+                        Terapkan Filter
+                    </button>
+
+                </div>
+
+            </aside>
+
+
+            <!-- Animal List -->
+            <div class="col-lg-9">
+
+                <div
+                    class="row g-3"
+                    id="list"
+                ></div>
+
+
+                <!-- Smart Match Banner -->
+                <div class="banner mt-4">
+
+                    <div>
+
+                        <b>
+                            Tidak menemukan satwa yang cocok?
+                        </b>
+
+                        <div class="small text-secondary">
+                            Ikuti kuis Smart Match agar kami
+                            carikan yang paling sesuai.
+                        </div>
+
+                    </div>
+
+                    <a
+                        href="hewan.html"
+                        class="btn btn-brand"
+                    >
+                        Mulai Smart Match
+                    </a>
+
+                </div>
+
+            </div>
+
+        </div>
+
+    </div>
+
+
+    <!-- Footer -->
+    <div id="foot"></div>
+
+
+    <!-- Bootstrap JavaScript -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
+    <!-- Main JavaScript -->
+    <script src="js/app.js"></script>
+
+
+    <!-- Search & Filter JavaScript -->
+    <script>
+
+        // Initialize Navbar
+        nav('hewan');
+
+
+        // Render Animal List
+        function render() {
+
+            const q = $('#q').value.toLowerCase();
+
+            const g = $('#g').value;
+
+            const t = [
+                ...document.querySelectorAll('.f:checked')
+            ].map(x => x.value);
+
+
+            // Filter Animal Data
+            const r = PETS.filter(p =>
+
+                (!t.length || t.includes(p.t)) &&
+
+                (!g || p.g == g) &&
+
+                (p.n + p.b + p.l)
+                    .toLowerCase()
+                    .includes(q)
+
+            );
+
+
+            // Display Total Results
+            $('#n').textContent = r.length;
+
+
+            // Display Animal Cards
+            $('#list').innerHTML =
+
+                r.map(p => card(p, 'col-6 col-md-4')).join('')
+
+                || '<p>Tidak ada hasil. Coba ubah filter.</p>';
+
+        }
+
+
+        // Search and Filter Event Listeners
+        document.querySelectorAll('#q, #g, .f')
+            .forEach(e => {
+
+                e.addEventListener('input', render);
+
+            });
+
+
+        // Load Animal Data
+        loadPets().then(render);
+
+    </script>
+
+</body>
+</html>
+

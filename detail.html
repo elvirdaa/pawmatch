@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Detail Hewan | PawMatch</title>
+
+    <link
+        href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+        rel="stylesheet"
+    >
+    <link
+        href="https://fonts.googleapis.com/css2?family=Fraunces:wght@700&family=Nunito:wght@400;700;800&display=swap"
+        rel="stylesheet"
+    >
+
+    <link href="css/style.css" rel="stylesheet">
+</head>
+
+<body>
+
+    <div id="nav"></div>
+    <div class="container py-4">
+
+        <a href="hewan.html">← Kembali</a>
+
+        <div class="row g-4 mt-1" id="d"></div>
+
+    </div>
+
+    <div id="foot"></div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
+    <script src="js/app.js"></script>
+
+    <script>
+        nav('hewan');
+
+        const STATUS = {
+            tersedia: 'Tersedia',
+            proses_adopsi: 'Proses Adopsi',
+            diadopsi: 'Teradopsi'
+        };
+
+        function tampil() {
+            const p = PETS.find(
+                x => x.id == new URLSearchParams(location.search).get('id')
+            ) || PETS[0];
+
+            $('#d').innerHTML = `
+                <div class="col-lg-6">
+                    <div style="height: 420px;">
+                        ${photo(p, 'h-100')}
+                    </div>
+                </div>
+
+                <div class="col-lg-6">
+
+                    <span class="chip ok">
+                        ${p.m}% Match
+                    </span>
+
+                    <h1>${p.n}</h1>
+
+                    <p class="text-secondary">
+                        ${[p.b, p.a, p.w].filter(Boolean).join(' • ')}
+                    </p>
+
+                    <p>${p.d || ''}</p>
+
+                    <!-- Informasi Hewan -->
+                    <div class="panel mb-3">
+                        <div class="row">
+
+                            <div class="col-6">
+                                <small>Jenis</small>
+                                <br>
+                                <b>${p.t}</b>
+                            </div>
+
+                            <div class="col-6">
+                                <small>Gender</small>
+                                <br>
+                                <b>${p.g}</b>
+                            </div>
+
+                            <div class="col-6 mt-2">
+                                <small>Lokasi</small>
+                                <br>
+                                <b>${p.l}</b>
+                            </div>
+
+                            <div class="col-6 mt-2">
+                                <small>Status</small>
+                                <br>
+                                <b>${STATUS[p.s] || 'Tersedia'}</b>
+                            </div>
+
+                        </div>
+                    </div>
+
+                    <!-- Tombol Aksi -->
+                    ${USER && USER.role == 'admin'
+                        ? `<a href="dashboard.html#hewan" class="btn btn-brand">Kelola di Dashboard Admin</a>`
+                        : `<button class="btn btn-brand me-2" onclick="ajukan(${p.id})">Ajukan adopsi</button>
+                           <button class="btn btn-line" onclick="toggleWish(${p.id}, this)">♡ Wishlist</button>`}
+
+                </div>
+            `;
+        }
+
+        async function ajukan(id) {
+            const alasan = prompt(
+                'Kenapa kamu ingin mengadopsi hewan ini?'
+            );
+
+            if (!alasan) return;
+
+            if (!USER) {
+                alert('Silakan login terlebih dahulu.');
+                location.href = 'login.html';
+                return;
+            }
+
+            try {
+                const r = await api('adopsi.php', {
+                    method: 'POST',
+                    body: { hewan_id: id, alasan }
+                });
+
+                alert(r.data.message);
+
+                if (r.ok) {
+                    location.href = 'riwayat.html';
+                }
+
+            } catch (e) {
+                alert('Server belum menyala. Jalankan Apache & MySQL di XAMPP.');
+            }
+        }
+
+        (
+            typeof loadPets == 'function'
+                ? loadPets()
+                : Promise.resolve()
+        ).then(tampil);
+
+    </script>
+
+</body>
+</html>
