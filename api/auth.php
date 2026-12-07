@@ -57,27 +57,13 @@ function redirectLoginError($msg) {
     exit;
 }
 
-function passwordResetLink($token) {
-    if (!filter_var(APP_BASE_URL, FILTER_VALIDATE_URL)) return null;
-
-    $parts = parse_url(APP_BASE_URL);
-    if (!is_array($parts)) return null;
-    $scheme = strtolower($parts['scheme'] ?? '');
-    $host = strtolower($parts['host'] ?? '');
-    $localHosts = ['localhost', '127.0.0.1', '::1', '[::1]'];
-    if ($scheme !== 'https' && !($scheme === 'http' && in_array($host, $localHosts, true))) return null;
-    if (isset($parts['user']) || isset($parts['pass']) || isset($parts['query']) || isset($parts['fragment'])) return null;
-
-    return rtrim(APP_BASE_URL, '/') . '/login.html#reset=' . rawurlencode($token);
-}
-
-function sendPasswordResetEmail($email, $name, $url) {
+function sendPasswordResetOtp($email, $name, $otp) {
     if (!function_exists('mail')) return false;
 
-    $subject = '=?UTF-8?B?' . base64_encode('Tautan reset kata sandi PawMatch') . '?=';
+    $subject = '=?UTF-8?B?' . base64_encode('Kode OTP reset kata sandi PawMatch') . '?=';
     $message = "Halo {$name},\r\n\r\n";
-    $message .= "Kami menerima permintaan untuk mengatur ulang kata sandi akun PawMatch Anda.\r\n";
-    $message .= "Buka tautan berikut dalam 30 menit untuk membuat kata sandi baru:\r\n{$url}\r\n\r\n";
+    $message .= "Kode OTP reset kata sandi PawMatch Anda adalah: {$otp}\r\n";
+    $message .= "Kode berlaku selama 10 menit dan hanya dapat digunakan sekali.\r\n\r\n";
     $message .= "Jika Anda tidak meminta reset, abaikan email ini.\r\n";
     $headers = [
         'From: PawMatch <' . PASSWORD_RESET_FROM_EMAIL . '>',
@@ -289,16 +275,15 @@ if ($aksi === 'request_reset') {
     $email = strtolower(trim($d['email'] ?? ''));
     if (!filter_var($email, FILTER_VALIDATE_EMAIL)) respond(['message' => 'Format email tidak valid'], 400);
 
-    $link = passwordResetLink('token-check');
-    if ($link === null || !filter_var(PASSWORD_RESET_FROM_EMAIL, FILTER_VALIDATE_EMAIL)) {
-        respond(['message' => 'Reset email belum dikonfigurasi. Atur alamat aplikasi dan email pengirim di api/config.local.php, lalu konfigurasi SMTP XAMPP.'], 503);
+    if (!filter_var(PASSWORD_RESET_FROM_EMAIL, FILTER_VALIDATE_EMAIL)) {
+        respond(['message' => 'Email reset belum dikonfigurasi. Atur email pengirim di api/config.local.php dan konfigurasi SMTP XAMPP.'], 503);
     }
 
     $pdo->beginTransaction();
     $st = $pdo->prepare('SELECT id, nama FROM users WHERE email = ? FOR UPDATE');
     $st->execute([$email]);
     $u = $st->fetch();
-    $genericMessage = 'Jika email terdaftar, tautan reset akan dikirim dan berlaku selama 30 menit.';
+    $genericMessage = 'Jika email terdaftar, kode OTP akan dikirim dan berlaku selama 10 menit.';
     if (!$u) {
         $pdo->rollBack();
         respond(['message' => $genericMessage], 202);
@@ -315,20 +300,19 @@ if ($aksi === 'request_reset') {
         respond(['message' => $genericMessage], 202);
     }
 
-    $token = bin2hex(random_bytes(32));
-    $tokenHash = hash('sha256', $token);
-    $resetLink = passwordResetLink($token);
+    $otp = str_pad((string)random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+    $otpHash = password_hash($otp, PASSWORD_DEFAULT);
     $pdo->prepare('UPDATE password_resets SET used_at = NOW() WHERE user_id = ? AND used_at IS NULL')
         ->execute([$u['id']]);
-    $pdo->prepare('INSERT INTO password_resets (user_id, token, expires_at) VALUES (?, ?, DATE_ADD(NOW(), INTERVAL 30 MINUTE))')
-        ->execute([$u['id'], $tokenHash]);
+    $pdo->prepare('INSERT INTO password_resets (user_id, token, expires_at) VALUES (?, ?, DATE_ADD(NOW(), INTERVAL 10 MINUTE))')
+        ->execute([$u['id'], $otpHash]);
     $pdo->commit();
 
-    if (!sendPasswordResetEmail($email, $u['nama'], $resetLink)) {
+    if (!sendPasswordResetOtp($email, $u['nama'], $otp)) {
         $pdo->prepare('UPDATE password_resets SET used_at = NOW() WHERE token = ? AND used_at IS NULL')
-            ->execute([$tokenHash]);
-        error_log('PawMatch could not hand a password reset email to the configured mail transport.');
-        respond(['message' => 'Email reset tidak dapat dikirim. Periksa konfigurasi SMTP XAMPP dan coba lagi.'], 503);
+            ->execute([$otpHash]);
+        error_log('PawMatch could not send a password reset OTP using the configured mail transport.');
+        respond(['message' => 'Email OTP tidak dapat dikirim. Periksa konfigurasi SMTP XAMPP dan coba lagi.'], 503);
     }
 
     respond(['message' => $genericMessage], 202);
@@ -336,34 +320,62 @@ if ($aksi === 'request_reset') {
 
 if ($aksi === 'reset_password') {
     ensureAuthSchema($pdo);
-    $token = trim($d['token'] ?? '');
+    $emailInput = $d['email'] ?? '';
+    $codeInput = $d['code'] ?? '';
     $pass = $d['password'] ?? '';
 
-    if (!preg_match('/\A[a-f0-9]{64}\z/i', $token) || $pass === '') {
-        respond(['message' => 'Tautan reset tidak valid atau sudah kedaluwarsa'], 400);
+    if (!is_string($emailInput) || !is_string($codeInput) || !is_string($pass)) {
+        respond(['message' => 'Email, kode OTP, dan kata sandi wajib diisi'], 400);
+    }
+    $email = strtolower(trim($emailInput));
+    $code = trim($codeInput);
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL) || !preg_match('/\A[0-9]{6}\z/', $code) || $pass === '') {
+        respond(['message' => 'Email atau kode OTP tidak valid'], 400);
     }
     if (strlen($pass) < 6) respond(['message' => 'Kata sandi baru minimal 6 karakter'], 400);
 
     $pdo->beginTransaction();
     $st = $pdo->prepare(
-        'SELECT pr.id AS reset_id, u.id AS user_id, u.role, u.email
+        'SELECT pr.id AS reset_id, pr.token, pr.attempts, u.id AS user_id, u.role, u.email
          FROM password_resets pr
          JOIN users u ON pr.user_id = u.id
-         WHERE pr.token = ? AND pr.used_at IS NULL AND pr.expires_at >= NOW()
+         WHERE u.email = ? AND pr.used_at IS NULL AND pr.expires_at >= NOW()
          ORDER BY pr.id DESC LIMIT 1
          FOR UPDATE'
     );
-    $st->execute([hash('sha256', $token)]);
+    $st->execute([$email]);
     $row = $st->fetch();
     if (!$row) {
         $pdo->rollBack();
-        respond(['message' => 'Tautan reset tidak valid atau sudah kedaluwarsa'], 400);
+        respond(['message' => 'Kode OTP tidak valid atau sudah kedaluwarsa'], 400);
+    }
+
+    $attempts = (int)$row['attempts'];
+    if ($attempts >= 5) {
+        $pdo->prepare('UPDATE password_resets SET used_at = NOW() WHERE id = ?')
+            ->execute([$row['reset_id']]);
+        $pdo->commit();
+        respond(['message' => 'Kode OTP melewati batas percobaan. Minta kode baru.'], 429);
+    }
+
+    if (!password_verify($code, $row['token'])) {
+        $attempts++;
+        if ($attempts >= 5) {
+            $pdo->prepare('UPDATE password_resets SET attempts = ?, used_at = NOW() WHERE id = ?')
+                ->execute([$attempts, $row['reset_id']]);
+            $pdo->commit();
+            respond(['message' => 'Batas percobaan tercapai. Minta kode OTP baru.'], 429);
+        }
+        $pdo->prepare('UPDATE password_resets SET attempts = ? WHERE id = ?')
+            ->execute([$attempts, $row['reset_id']]);
+        $pdo->commit();
+        respond(['message' => 'Kode OTP salah. Periksa kode dari email Anda.'], 400);
     }
 
     $pdo->prepare('UPDATE users SET password = ? WHERE id = ?')
         ->execute([password_hash($pass, PASSWORD_DEFAULT), $row['user_id']]);
-    $pdo->prepare('UPDATE password_resets SET used_at = NOW() WHERE id = ?')
-        ->execute([$row['reset_id']]);
+    $pdo->prepare('UPDATE password_resets SET used_at = NOW() WHERE user_id = ? AND used_at IS NULL')
+        ->execute([$row['user_id']]);
     $pdo->commit();
 
     if ($row['role'] === 'admin') {

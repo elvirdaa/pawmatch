@@ -37,7 +37,6 @@ function appConfigValue($key, $environmentName, $default = '') {
 define('GOOGLE_CLIENT_ID', appConfigValue('google_client_id', 'PAWMATCH_GOOGLE_CLIENT_ID'));
 define('GOOGLE_CLIENT_SECRET', appConfigValue('google_client_secret', 'PAWMATCH_GOOGLE_CLIENT_SECRET'));
 define('GOOGLE_REDIRECT_URI', appConfigValue('google_redirect_uri', 'PAWMATCH_GOOGLE_REDIRECT_URI'));
-define('APP_BASE_URL', appConfigValue('app_base_url', 'PAWMATCH_APP_BASE_URL', 'http://localhost/pawmatch'));
 define('PASSWORD_RESET_FROM_EMAIL', appConfigValue('password_reset_from_email', 'PAWMATCH_PASSWORD_RESET_FROM_EMAIL'));
 
 try {
@@ -100,7 +99,7 @@ function logAdmin($pdo, $adminId, $aksi, $detail = null) {
  * Pastikan kolom Google OAuth & tabel password_resets tersedia pada DB lama.
  */
 function ensureAuthSchema($pdo) {
-    if (!empty($_SESSION['_auth_schema_ok'])) return;
+    if (($_SESSION['_auth_schema_version'] ?? 0) >= 2) return;
     try {
         $cols = $pdo->query("SHOW COLUMNS FROM users")->fetchAll(PDO::FETCH_COLUMN);
         if (!in_array('google_id', $cols, true)) {
@@ -112,13 +111,28 @@ function ensureAuthSchema($pdo) {
         $pdo->exec("CREATE TABLE IF NOT EXISTS password_resets (
             id INT AUTO_INCREMENT PRIMARY KEY,
             user_id INT NOT NULL,
-            token VARCHAR(64) NOT NULL,
+            token VARCHAR(255) NOT NULL,
+            attempts TINYINT UNSIGNED NOT NULL DEFAULT 0,
             expires_at DATETIME NOT NULL,
             used_at TIMESTAMP NULL,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
         )");
-        $_SESSION['_auth_schema_ok'] = true;
+
+        $resetColumns = $pdo->query("SHOW COLUMNS FROM password_resets")->fetchAll(PDO::FETCH_ASSOC);
+        $resetColumnTypes = [];
+        foreach ($resetColumns as $column) {
+            $resetColumnTypes[$column['Field']] = strtolower($column['Type']);
+        }
+        if (!isset($resetColumnTypes['attempts'])) {
+            $pdo->exec("ALTER TABLE password_resets ADD COLUMN attempts TINYINT UNSIGNED NOT NULL DEFAULT 0 AFTER token");
+            $pdo->exec("UPDATE password_resets SET used_at = NOW() WHERE used_at IS NULL");
+        }
+        if (($resetColumnTypes['token'] ?? '') !== 'varchar(255)') {
+            $pdo->exec("ALTER TABLE password_resets MODIFY token VARCHAR(255) NOT NULL");
+        }
+        unset($_SESSION['_auth_schema_ok']);
+        $_SESSION['_auth_schema_version'] = 2;
     } catch (Throwable $e) {
         // Abaikan jika gagal; endpoint akan menangani error query jika ada
     }

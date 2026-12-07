@@ -10,7 +10,7 @@ Website dibuat menggunakan HTML, CSS, Bootstrap, dan JavaScript. Backend menggun
 
 - Registrasi dan login pengguna; admin masuk melalui halaman login yang sama.
 - Login Google untuk akun pengguna.
-- Reset kata sandi melalui tautan email sekali pakai yang berlaku selama 30 menit.
+- Reset kata sandi menggunakan kode OTP email sekali pakai tanpa tautan, berlaku 10 menit.
 - Katalog hewan dengan pencarian, filter, detail, dan pencocokan preferensi.
 - Unggah dan pengelolaan foto hewan.
 - Favorit, pengajuan adopsi, notifikasi status, dan riwayat pengajuan.
@@ -52,6 +52,8 @@ Website dibuat menggunakan HTML, CSS, Bootstrap, dan JavaScript. Backend menggun
 ### Pengaturan email reset kata sandi
 
 Isi `password_reset_from_email` di `api/config.local.php`. Konfigurasikan SMTP melalui Sendmail XAMPP: atur `sendmail_path` pada `C:\xampp\php\php.ini`, lalu isi server, port, TLS, dan autentikasi pada `C:\xampp\sendmail\sendmail.ini`. Restart Apache setelah mengubah konfigurasi. Gunakan app password jika diwajibkan penyedia email.
+
+Saat meminta reset di halaman login, pengguna menerima kode OTP enam digit melalui email dan memasukkannya bersama kata sandi baru. Jika formulir tidak berpindah otomatis setelah OTP terkirim, klik **Saya sudah menerima OTP** untuk membuka kolom kode dan kata sandi. Kode berlaku 10 menit, hanya dapat digunakan sekali, dan dibatasi hingga lima percobaan. OTP disimpan dalam bentuk hash di database. Jika SMTP belum aktif atau belum dikonfigurasi, aplikasi menampilkan kegagalan pengiriman.
 
 ### Pengaturan login Google (opsional)
 

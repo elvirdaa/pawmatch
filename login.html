@@ -172,18 +172,23 @@
                 <div class="modal-body">
                     <form id="reqResetForm">
                         <p class="small text-secondary mb-2">
-                            Masukkan email akun Anda. Jika terdaftar, kami akan mengirim tautan reset yang berlaku selama 30 menit.
+                            Masukkan email akun Anda. Jika terdaftar, kami akan mengirim kode OTP yang berlaku selama 10 menit.
                         </p>
                         <div class="input-group mb-2">
                             <input type="email" class="form-control" id="rstEmail" placeholder="Email terdaftar" required>
-                            <button type="submit" class="btn btn-brand">Kirim Tautan</button>
+                            <button type="submit" class="btn btn-brand">Kirim OTP</button>
                         </div>
+                        <button type="button" class="btn btn-outline-secondary btn-sm w-100" id="btnShowOtpForm">Saya sudah menerima OTP</button>
                     </form>
 
                     <div id="rstNotice" class="alert alert-info small py-2 d-none"></div>
 
                     <form id="doResetForm" class="d-none mt-3">
-                        <input type="hidden" id="rstToken">
+                        <input type="hidden" id="rstEmailCode">
+                        <div class="mb-2">
+                            <label class="form-label small" for="rstCode">Kode OTP</label>
+                            <input type="text" class="form-control" id="rstCode" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="Masukkan 6 digit kode" required>
+                        </div>
                         <div class="mb-2">
                             <label class="form-label small">Kata Sandi Baru (min. 6 karakter)</label>
                             <div class="input-group">
@@ -199,6 +204,7 @@
                             </div>
                         </div>
                         <button type="submit" class="btn btn-brand w-100">Simpan Kata Sandi Baru</button>
+                        <button type="button" class="btn btn-link btn-sm w-100 mt-2" id="btnResetRequestAgain">Gunakan email lain atau minta OTP baru</button>
                     </form>
 
                     <div id="rstMsg" class="small mt-2"></div>
@@ -236,6 +242,16 @@
         }
 
         const resetModal = new bootstrap.Modal(document.getElementById('resetModal'));
+        const showOtpForm = message => {
+            rstNotice.classList.remove('d-none');
+            rstNotice.textContent = message;
+            rstEmailCode.value = rstEmail.value.trim().toLowerCase();
+            rstCode.value = '';
+            reqResetForm.classList.add('d-none');
+            doResetForm.classList.remove('d-none');
+            rstCode.focus();
+        };
+
         btnLupa.onclick = e => {
             e.preventDefault();
             rstEmail.value = inEmail.value || '';
@@ -263,11 +279,32 @@
             const d = await res.json();
             if (!res.ok) {
                 rstMsg.className = 'small mt-2 text-danger';
-                rstMsg.textContent = d.message || 'Gagal meminta tautan reset.';
+                rstMsg.textContent = d.message || 'Gagal meminta kode OTP.';
                 return;
             }
-            rstNotice.classList.remove('d-none');
-            rstNotice.textContent = d.message || 'Jika email terdaftar, tautan reset akan dikirim.';
+            showOtpForm(d.message || 'Jika email terdaftar, kode OTP akan dikirim.');
+        };
+
+        btnShowOtpForm.onclick = () => {
+            if (!rstEmail.reportValidity()) return;
+            rstMsg.textContent = '';
+            showOtpForm('Masukkan kode OTP dari email dan kata sandi baru Anda.');
+        };
+
+        btnResetRequestAgain.onclick = () => {
+            doResetForm.classList.add('d-none');
+            reqResetForm.classList.remove('d-none');
+            rstNotice.classList.add('d-none');
+            rstMsg.textContent = '';
+        };
+
+        const readResetResponse = async response => {
+            const responseText = await response.text();
+            try {
+                return JSON.parse(responseText);
+            } catch {
+                throw new Error(`Respons server tidak valid (HTTP ${response.status}). Periksa konfigurasi PHP.`);
+            }
         };
 
         doResetForm.onsubmit = async e => {
@@ -277,48 +314,40 @@
                 rstMsg.textContent = 'Konfirmasi kata sandi tidak cocok.';
                 return;
             }
-            const res = await fetch('api/auth.php?aksi=reset_password', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    token: rstToken.value,
-                    password: rstPass.value
-                })
-            }).catch(() => null);
-            if (!res) {
-                rstMsg.textContent = 'Server belum menyala.';
-                return;
-            }
-            const d = await res.json();
-            if (!res.ok) {
-                rstMsg.textContent = d.message || 'Gagal mereset password.';
-                return;
-            }
-            rstMsg.className = 'small mt-2 text-success';
-            rstMsg.textContent = d.message;
-            doResetForm.reset();
-            doResetForm.classList.add('d-none');
-            reqResetForm.classList.remove('d-none');
-            rstNotice.classList.add('d-none');
-        };
-
-        const resetTokenFromUrl = new URLSearchParams(location.hash.slice(1)).get('reset');
-        if (resetTokenFromUrl !== null) {
-            history.replaceState(null, '', location.pathname + location.search);
-            reqResetForm.classList.add('d-none');
-            rstNotice.classList.add('d-none');
-            if (/^[a-f0-9]{64}$/i.test(resetTokenFromUrl)) {
-                rstToken.value = resetTokenFromUrl;
-                doResetForm.classList.remove('d-none');
-                rstMsg.className = 'small mt-2 text-secondary';
-                rstMsg.textContent = 'Masukkan kata sandi baru untuk akun Anda.';
-            } else {
+            const submitButton = doResetForm.querySelector('button[type="submit"]');
+            submitButton.disabled = true;
+            submitButton.textContent = 'Menyimpan...';
+            try {
+                const res = await fetch('api/auth.php?aksi=reset_password', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        email: rstEmailCode.value,
+                        code: rstCode.value,
+                        password: rstPass.value
+                    })
+                });
+                const d = await readResetResponse(res);
+                if (!res.ok) {
+                    rstMsg.textContent = d.message || 'Gagal mereset password.';
+                    return;
+                }
+                rstMsg.className = 'small mt-2 text-success';
+                rstMsg.textContent = d.message || 'Kata sandi berhasil direset. Silakan masuk dengan kata sandi baru.';
+                doResetForm.reset();
                 doResetForm.classList.add('d-none');
-                rstMsg.className = 'small mt-2 text-danger';
-                rstMsg.textContent = 'Tautan reset tidak valid.';
+                reqResetForm.classList.remove('d-none');
+                rstNotice.classList.add('d-none');
+            } catch (error) {
+                console.error('Password reset request failed:', error);
+                rstMsg.textContent = error instanceof Error && error.message.startsWith('Respons server tidak valid')
+                    ? error.message
+                    : 'Tidak dapat terhubung ke server. Pastikan Apache dan MySQL XAMPP berjalan.';
+            } finally {
+                submitButton.disabled = false;
+                submitButton.textContent = 'Simpan Kata Sandi Baru';
             }
-            resetModal.show();
-        }
+        };
 
         // Kirim form ke backend PHP
         authForm.onsubmit = async e => {
