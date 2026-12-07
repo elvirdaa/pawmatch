@@ -1,5 +1,5 @@
 <?php
-// Khusus admin: ?aksi=statistik | pengajuan | status (POST) | hewan_simpan (POST) | hewan_hapus (POST)
+// Khusus admin: statistik, pengajuan, admin_buat, status, hewan_simpan, hewan_hapus
 require 'config.php';
 requireAdmin();
 $aksi = $_GET['aksi'] ?? '';
@@ -29,17 +29,6 @@ if ($aksi === 'pengajuan') {
     )->fetchAll());
 }
 
-if ($aksi === 'token_list') {
-    respond($pdo->query(
-        'SELECT t.id, t.token, t.created_at, t.dipakai_at,
-                u1.nama AS pembuat, u2.nama AS pemakai, u2.email AS email_pemakai
-         FROM admin_tokens t
-         JOIN users u1 ON t.dibuat_oleh = u1.id
-         LEFT JOIN users u2 ON t.dipakai_oleh = u2.id
-         ORDER BY t.created_at DESC'
-    )->fetchAll());
-}
-
 if ($aksi === 'log_aktivitas') {
     respond($pdo->query(
         'SELECT l.id, l.aksi, l.detail, l.created_at, u.nama AS nama_admin, u.email AS email_admin
@@ -50,8 +39,48 @@ if ($aksi === 'log_aktivitas') {
     )->fetchAll());
 }
 
+if ($aksi === 'users_list') {
+    respond($pdo->query(
+        'SELECT id, nama, email, role, created_at FROM users ORDER BY role DESC, nama ASC'
+    )->fetchAll());
+}
+
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') respond(['message' => 'Method harus POST'], 405);
-$d = body();
+$contentType = $_SERVER['CONTENT_TYPE'] ?? '';
+$d = stripos($contentType, 'multipart/form-data') === 0 ? $_POST : body();
+
+if ($aksi === 'admin_buat') {
+    $nama = trim($d['nama'] ?? '');
+    $email = strtolower(trim($d['email'] ?? ''));
+    $password = $d['password'] ?? '';
+
+    if ($nama === '' || $email === '' || $password === '') {
+        respond(['message' => 'Nama, email, dan kata sandi wajib diisi'], 400);
+    }
+    if (strlen($nama) > 100 || !filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 100) {
+        respond(['message' => 'Nama atau format email tidak valid'], 400);
+    }
+    if (strlen($password) < 6) {
+        respond(['message' => 'Kata sandi minimal 6 karakter'], 400);
+    }
+
+    $check = $pdo->prepare('SELECT id FROM users WHERE email = ?');
+    $check->execute([$email]);
+    if ($check->fetch()) respond(['message' => 'Email sudah terdaftar'], 409);
+
+    try {
+        $pdo->prepare("INSERT INTO users (nama, email, password, role) VALUES (?, ?, ?, 'admin')")
+            ->execute([$nama, $email, password_hash($password, PASSWORD_DEFAULT)]);
+    } catch (PDOException $e) {
+        if ($e->getCode() === '23000') {
+            respond(['message' => 'Email sudah terdaftar'], 409);
+        }
+        throw $e;
+    }
+
+    logAdmin($pdo, currentUser()['id'], 'Buat Akun Admin', "Mendaftarkan admin baru: $email");
+    respond(['message' => 'Akun admin berhasil dibuat'], 201);
+}
 
 // Update status pengajuan + kirim notifikasi otomatis ke user
 if ($aksi === 'status') {
@@ -93,43 +122,119 @@ if ($aksi === 'status') {
 
 // Tambah / ubah data hewan (CRUD admin)
 if ($aksi === 'hewan_simpan') {
-    $f = ['nama', 'jenis', 'ras', 'umur', 'jenis_kelamin', 'berat', 'ukuran', 'tingkat_energi', 'deskripsi', 'lokasi', 'foto', 'status'];
+    if (
+        empty($_POST) && empty($_FILES)
+        && (int)($_SERVER['CONTENT_LENGTH'] ?? 0) > 0
+        && stripos($_SERVER['CONTENT_TYPE'] ?? '', 'multipart/form-data') !== false
+    ) {
+        respond(['message' => 'Ukuran foto melebihi batas upload server.'], 400);
+    }
+
+    $f = ['nama', 'jenis', 'ras', 'umur', 'jenis_kelamin', 'berat', 'ukuran', 'tingkat_energi', 'deskripsi', 'lokasi', 'status'];
     $vals = [];
-    foreach ($f as $k) $vals[$k] = $d[$k] ?? null;
+    foreach ($f as $k) {
+        $vals[$k] = isset($d[$k]) ? trim((string)$d[$k]) : null;
+    }
     $vals['ramah_anak'] = !empty($d['ramah_anak']) ? 1 : 0;
     $vals['ramah_hewan_lain'] = !empty($d['ramah_hewan_lain']) ? 1 : 0;
     if (!$vals['nama'] || !$vals['jenis']) respond(['message' => 'Nama dan jenis wajib diisi'], 400);
 
-    if (!empty($d['id'])) {
-        $set = implode(', ', array_map(fn($k) => "$k = :$k", array_keys($vals)));
-        $vals['id'] = (int)$d['id'];
-        $pdo->prepare("UPDATE hewan SET $set WHERE id = :id")->execute($vals);
-        logAdmin($pdo, currentUser()['id'], 'Edit Hewan', "Mengedit hewan #{$vals['id']} ({$vals['nama']})");
+    $id = !empty($d['id']) ? (int)$d['id'] : 0;
+    $oldPhoto = null;
+    if ($id) {
+        $st = $pdo->prepare('SELECT foto FROM hewan WHERE id = ?');
+        $st->execute([$id]);
+        $oldPhoto = $st->fetchColumn();
+        if ($oldPhoto === false) respond(['message' => 'Data hewan tidak ditemukan'], 404);
+    }
+
+    $newPhoto = null;
+    $upload = $_FILES['foto'] ?? null;
+    if ($upload && $upload['error'] !== UPLOAD_ERR_NO_FILE) {
+        if ($upload['error'] !== UPLOAD_ERR_OK) {
+            respond(['message' => 'Foto gagal diunggah. Pastikan ukuran file maksimal 2 MB.'], 400);
+        }
+        if ($upload['size'] > 2 * 1024 * 1024) {
+            respond(['message' => 'Ukuran foto maksimal 2 MB.'], 400);
+        }
+        $image = @getimagesize($upload['tmp_name']);
+        $mime = $image['mime'] ?? '';
+        $extensions = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'];
+        if (!$image || !isset($extensions[$mime])) {
+            respond(['message' => 'Format foto harus JPG, PNG, atau WebP.'], 400);
+        }
+
+        $uploadDir = dirname(__DIR__) . '/uploads/hewan';
+        if (!is_dir($uploadDir) && !mkdir($uploadDir, 0755, true) && !is_dir($uploadDir)) {
+            respond(['message' => 'Folder penyimpanan foto tidak dapat dibuat.'], 500);
+        }
+        $filename = bin2hex(random_bytes(16)) . '.' . $extensions[$mime];
+        $newPhoto = 'uploads/hewan/' . $filename;
+        if (!move_uploaded_file($upload['tmp_name'], dirname(__DIR__) . '/' . $newPhoto)) {
+            respond(['message' => 'Foto gagal disimpan di server.'], 500);
+        }
+    }
+
+    $vals['foto'] = $newPhoto ?: ($id ? $oldPhoto : null);
+    try {
+        if ($id) {
+            $set = implode(', ', array_map(fn($k) => "$k = :$k", array_keys($vals)));
+            $vals['id'] = $id;
+            $pdo->prepare("UPDATE hewan SET $set WHERE id = :id")->execute($vals);
+        } else {
+            $cols = implode(', ', array_keys($vals));
+            $ph = ':' . implode(', :', array_keys($vals));
+            $pdo->prepare("INSERT INTO hewan ($cols) VALUES ($ph)")->execute($vals);
+        }
+    } catch (Throwable $e) {
+        if ($newPhoto && is_file(dirname(__DIR__) . '/' . $newPhoto)) {
+            unlink(dirname(__DIR__) . '/' . $newPhoto);
+        }
+        throw $e;
+    }
+
+    if ($newPhoto && preg_match('~^uploads/hewan/[a-f0-9]{32}\.(?:jpg|png|webp)$~i', (string)$oldPhoto)) {
+        $oldPath = dirname(__DIR__) . '/' . $oldPhoto;
+        if (is_file($oldPath)) unlink($oldPath);
+    }
+    if ($id) {
+        logAdmin($pdo, currentUser()['id'], 'Edit Hewan', "Mengedit hewan #{$id} ({$vals['nama']})");
         respond(['message' => 'Data hewan diperbarui']);
     }
-    $cols = implode(', ', array_keys($vals));
-    $ph = ':' . implode(', :', array_keys($vals));
-    $pdo->prepare("INSERT INTO hewan ($cols) VALUES ($ph)")->execute($vals);
     logAdmin($pdo, currentUser()['id'], 'Tambah Hewan', "Menambahkan hewan baru: {$vals['nama']} ({$vals['jenis']})");
     respond(['message' => 'Hewan berhasil ditambahkan'], 201);
 }
 
 if ($aksi === 'hewan_hapus') {
     $id = (int)($d['id'] ?? 0);
-    $st = $pdo->prepare('SELECT nama FROM hewan WHERE id = ?');
+    $st = $pdo->prepare('SELECT nama, foto FROM hewan WHERE id = ?');
     $st->execute([$id]);
-    $nama = $st->fetchColumn() ?: "#$id";
+    $hewan = $st->fetch();
+    $nama = $hewan['nama'] ?? "#$id";
     $pdo->prepare('DELETE FROM hewan WHERE id = ?')->execute([$id]);
+    if ($hewan && preg_match('~^uploads/hewan/[a-f0-9]{32}\.(?:jpg|png|webp)$~i', (string)$hewan['foto'])) {
+        $photoPath = dirname(__DIR__) . '/' . $hewan['foto'];
+        if (is_file($photoPath)) unlink($photoPath);
+    }
     logAdmin($pdo, currentUser()['id'], 'Hapus Hewan', "Menghapus hewan: $nama");
     respond(['message' => 'Hewan dihapus']);
 }
 
-if ($aksi === 'token_buat') {
-    $token = 'PM-' . strtoupper(bin2hex(random_bytes(4)));
-    $pdo->prepare('INSERT INTO admin_tokens (token, dibuat_oleh) VALUES (?, ?)')
-        ->execute([$token, currentUser()['id']]);
-    logAdmin($pdo, currentUser()['id'], 'Buat Kode Register', "Membuat kode token $token");
-    respond(['message' => 'Kode register admin berhasil dibuat', 'token' => $token], 201);
+if ($aksi === 'reset_user_password') {
+    $userId = (int)($d['user_id'] ?? 0);
+    $newPass = $d['new_password'] ?? '';
+    if ($userId <= 0) respond(['message' => 'Pilih akun terlebih dahulu'], 400);
+    if (strlen($newPass) < 6) respond(['message' => 'Kata sandi baru minimal 6 karakter'], 400);
+
+    $st = $pdo->prepare('SELECT id, nama, email, role FROM users WHERE id = ?');
+    $st->execute([$userId]);
+    $target = $st->fetch();
+    if (!$target) respond(['message' => 'Akun tidak ditemukan'], 404);
+
+    $pdo->prepare('UPDATE users SET password = ? WHERE id = ?')
+        ->execute([password_hash($newPass, PASSWORD_DEFAULT), $userId]);
+    logAdmin($pdo, currentUser()['id'], 'Reset Password Akun', "Mereset password {$target['email']} ({$target['role']})");
+    respond(['message' => "Password untuk {$target['email']} berhasil direset"]);
 }
 
 respond(['message' => 'Aksi tidak dikenal'], 400);

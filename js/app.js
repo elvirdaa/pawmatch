@@ -18,14 +18,23 @@ const isAdmin = () => Boolean(USER && USER.role === 'admin');
 // ----------------------------------------------------------------------------
 
 /**
- * Mengirim request JSON ke endpoint PHP dengan session cookie.
+ * Mengirim request JSON atau multipart ke endpoint PHP dengan session cookie.
  */
 async function api(path, options = {}) {
+    const isFormData = Object.prototype.toString.call(options.body) === '[object FormData]';
+    const headers = new Headers(options.headers || {});
+    if (isFormData) {
+        headers.delete('Content-Type');
+    } else if (!headers.has('Content-Type')) {
+        headers.set('Content-Type', 'application/json');
+    }
+
     const response = await fetch(`${API}/${path}`, {
         credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json' },
+        cache: 'no-store',
         ...options,
-        body: options.body ? JSON.stringify(options.body) : undefined,
+        headers,
+        body: options.body ? (isFormData ? options.body : JSON.stringify(options.body)) : undefined,
     });
 
     let data = {};
@@ -70,17 +79,6 @@ function updateNavbarSession() {
     const navCollapse = document.querySelector('#nav .navbar-collapse');
     if (!navCollapse) return;
 
-    const adminLink = navCollapse.querySelector('a[href="dashboard.html"]');
-    if (adminLink) {
-        adminLink.onclick = event => {
-            if (!isAdmin()) {
-                event.preventDefault();
-                alert('Silakan login sebagai Admin untuk membuka Admin Panel.');
-                location.href = 'login.html';
-            }
-        };
-    }
-
     if (isAdmin()) {
         navCollapse.querySelector('a[href="wishlist.html"]')?.closest('li')?.remove();
         navCollapse.querySelector('a[href="riwayat.html"]')?.closest('li')?.remove();
@@ -91,17 +89,98 @@ function updateNavbarSession() {
         const firstName = USER.nama.split(' ')[0];
         loginBtn.outerHTML = `
             <span class="small me-2">Hai, ${firstName}</span>
+            <button type="button" onclick="bukaResetPasswordModal()" class="btn btn-line btn-sm me-2">Reset Password</button>
             <a href="#" onclick="logout(); return false" class="btn btn-line me-2">Keluar</a>
         `;
     }
 }
 
 /**
+ * Membuka modal ubah/reset password untuk pengguna yang sedang login.
+ */
+function bukaResetPasswordModal() {
+    if (!document.getElementById('userResetPwModal')) {
+        const wrap = document.createElement('div');
+        wrap.innerHTML = `
+            <div class="modal fade" id="userResetPwModal" tabindex="-1">
+                <div class="modal-dialog">
+                    <form class="modal-content" id="userResetPwForm">
+                        <div class="modal-header">
+                            <h5 class="modal-title serif">Reset / Ubah Password</h5>
+                            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                        </div>
+                        <div class="modal-body">
+                            <div class="mb-3" id="oldPwGroup">
+                                <label class="form-label">Kata sandi saat ini</label>
+                                <input type="password" class="form-control" id="uOldPw" placeholder="Masukkan kata sandi lama">
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">Kata sandi baru (minimal 6 karakter)</label>
+                                <input type="password" class="form-control" id="uNewPw" minlength="6" required placeholder="Masukkan kata sandi baru">
+                            </div>
+                            <div class="mb-2">
+                                <label class="form-label">Konfirmasi kata sandi baru</label>
+                                <input type="password" class="form-control" id="uConfirmPw" minlength="6" required placeholder="Ulangi kata sandi baru">
+                            </div>
+                            <div id="uPwMsg" class="small mt-2"></div>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-line" data-bs-dismiss="modal">Batal</button>
+                            <button type="submit" class="btn btn-brand">Simpan Password</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(wrap.firstElementChild);
+
+        document.getElementById('userResetPwForm').onsubmit = async e => {
+            e.preventDefault();
+            const msg = document.getElementById('uPwMsg');
+            const oldPw = document.getElementById('uOldPw').value;
+            const newPw = document.getElementById('uNewPw').value;
+            const confPw = document.getElementById('uConfirmPw').value;
+            msg.className = 'small mt-2 text-danger';
+
+            if (newPw !== confPw) {
+                msg.textContent = 'Konfirmasi kata sandi tidak cocok.';
+                return;
+            }
+            const r = await api('auth.php?aksi=change_password', {
+                method: 'POST',
+                body: { old_password: oldPw, new_password: newPw }
+            });
+            if (!r.ok) {
+                msg.textContent = r.data.message || 'Gagal mengubah password.';
+                return;
+            }
+            msg.className = 'small mt-2 text-success';
+            msg.textContent = r.data.message;
+            e.target.reset();
+        };
+    }
+
+    const oldGroup = document.getElementById('oldPwGroup');
+    if (oldGroup) {
+        oldGroup.classList.toggle('d-none', USER?.auth_provider === 'google');
+    }
+    document.getElementById('uPwMsg').textContent = '';
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('userResetPwModal')).show();
+}
+
+/**
  * Mengakhiri sesi login dan mengarahkan kembali ke beranda.
  */
 async function logout() {
-    await api('auth.php?aksi=logout');
-    location.href = 'index.html';
+    try {
+        await api('auth.php?aksi=logout', { method: 'POST' });
+    } catch (err) {
+        console.warn('Logout error:', err);
+    } finally {
+        USER = null;
+        WISH = [];
+        location.href = 'index.html';
+    }
 }
 
 /**
@@ -127,9 +206,8 @@ async function loadPets() {
                 g: h.jenis_kelamin,
                 w: h.berat || '',
                 l: h.lokasi,
-                e: '',
                 m: h.skor_kecocokan ?? 90,
-                i: (h.foto || '').replace(/\.\w+$/, ''),
+                i: h.foto || '',
                 d: h.deskripsi,
                 s: h.status,
             }));
@@ -183,10 +261,18 @@ async function toggleWish(id, btn) {
 // Komponen UI Bersama (Navbar, Footer, Kartu Hewan)
 // ----------------------------------------------------------------------------
 
+const petPhotoUrl = value => {
+    const path = String(value || '').replace(/\\/g, '/');
+    if (/^uploads\/hewan\/[a-f0-9]{32}\.(?:jpg|png|webp)$/i.test(path)) return path;
+    if (/^[a-z0-9_-]+\.(?:jpe?g|png|webp)$/i.test(path)) return `img/${path}`;
+    if (/^[a-z0-9_-]+$/i.test(path)) return `img/${path}.jpg`;
+    return '';
+};
+
 const photo = (p, extraClass = '') => `
     <div class="photo ${extraClass}">
-        <span>${p.e}</span>
-        <img src="img/${p.i}.jpg" alt="${p.n}" onerror="this.remove()">
+        <span></span>
+        <img src="${petPhotoUrl(p.i)}" alt="${p.n}" onerror="this.remove()">
     </div>
 `;
 
@@ -224,7 +310,6 @@ function nav(activePage) {
                 </button>
                 <div class="collapse navbar-collapse" id="m">
                     <ul class="navbar-nav mx-auto gap-1">${menuItems}</ul>
-                    <a href="dashboard.html" class="nav-link me-2">Admin Panel</a>
                     <a href="login.html" class="btn btn-line me-2">Masuk</a>
                 </div>
             </div>

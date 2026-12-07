@@ -2,12 +2,19 @@
 // Konfigurasi koneksi database & helper umum (dipakai semua endpoint)
 session_start();
 header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+header('Pragma: no-cache');
 
 const DB_HOST = '127.0.0.1';
 const DB_PORT = '3306'; // Sesuaikan jika port MySQL di XAMPP bukan 3306
 const DB_USER = 'root';
 const DB_PASS = '';
 const DB_NAME = 'pawmatch';
+
+// Konfigurasi Google OAuth 2.0 (isi dari Google Cloud Console -> Credentials)
+const GOOGLE_CLIENT_ID = '';
+const GOOGLE_CLIENT_SECRET = '';
+const GOOGLE_REDIRECT_URI = ''; // Kosongkan untuk otomatis: http(s)://host/pawmatch/api/auth.php?aksi=google_callback
 
 function respond($data, $code = 200) {
     http_response_code($code);
@@ -56,8 +63,40 @@ function requireAdmin() {
 }
 
 function logAdmin($pdo, $adminId, $aksi, $detail = null) {
-    $pdo->prepare('INSERT INTO admin_logs (admin_id, aksi, detail) VALUES (?, ?, ?)')
-        ->execute([(int)$adminId, $aksi, $detail]);
+    try {
+        $pdo->prepare('INSERT INTO admin_logs (admin_id, aksi, detail) VALUES (?, ?, ?)')
+            ->execute([(int)$adminId, $aksi, $detail]);
+    } catch (Throwable $e) {
+        // Jangan gagalkan aksi utama (mis. logout) jika tabel log belum tersedia
+    }
+}
+
+/**
+ * Pastikan kolom Google OAuth & tabel password_resets tersedia pada DB lama.
+ */
+function ensureAuthSchema($pdo) {
+    if (!empty($_SESSION['_auth_schema_ok'])) return;
+    try {
+        $cols = $pdo->query("SHOW COLUMNS FROM users")->fetchAll(PDO::FETCH_COLUMN);
+        if (!in_array('google_id', $cols, true)) {
+            $pdo->exec("ALTER TABLE users ADD COLUMN google_id VARCHAR(100) NULL UNIQUE AFTER password");
+        }
+        if (!in_array('auth_provider', $cols, true)) {
+            $pdo->exec("ALTER TABLE users ADD COLUMN auth_provider ENUM('local', 'google') DEFAULT 'local' AFTER google_id");
+        }
+        $pdo->exec("CREATE TABLE IF NOT EXISTS password_resets (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            user_id INT NOT NULL,
+            token VARCHAR(64) NOT NULL,
+            expires_at DATETIME NOT NULL,
+            used_at TIMESTAMP NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        )");
+        $_SESSION['_auth_schema_ok'] = true;
+    } catch (Throwable $e) {
+        // Abaikan jika gagal; endpoint akan menangani error query jika ada
+    }
 }
 
 // Hitung skor kecocokan hewan dengan preferensi user (maks 100)

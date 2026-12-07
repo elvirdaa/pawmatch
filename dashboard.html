@@ -20,8 +20,9 @@
             <a class="on" href="#ringkasan" data-tab="ringkasan">Dashboard</a>
             <a href="#hewan" data-tab="hewan">Kelola Hewan</a>
             <a href="#pengajuan" data-tab="pengajuan">Kelola Pengajuan</a>
-            <a href="#token" data-tab="token">Kode Register</a>
+            <a href="#admin-baru" data-tab="admin-baru">Daftarkan Admin</a>
             <a href="#log" data-tab="log">Log Aktivitas</a>
+            <a href="#reset-password" data-tab="reset-password">Reset Password</a>
             <a href="#" onclick="if(confirm('Keluar (Logout) dari Dashboard Admin?'))logout();return false">Keluar (Logout)</a>
         </aside>
 
@@ -90,33 +91,95 @@
                 </div>
             </section>
 
-            <section id="tab-token" class="d-none">
+            <section id="tab-admin-baru" class="d-none">
                 <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
                     <div>
-                        <h1 class="mb-0">Kode Register Admin</h1>
-                        <p class="text-secondary mb-0">Buat kode token sekali pakai untuk mendaftarkan admin baru.</p>
+                        <h1 class="mb-0">Daftarkan Admin Baru</h1>
+                        <p class="text-secondary mb-0">Hanya admin yang sedang login yang dapat membuat akun admin baru.</p>
                     </div>
-                    <button class="btn btn-brand" onclick="buatToken()">+ Buat Kode Register</button>
                 </div>
-                <div class="panel">
-                    <div class="table-responsive">
-                        <table class="table align-middle mb-0">
-                            <thead><tr><th>Kode Token</th><th>Dibuat Oleh</th><th>Status</th><th>Dipakai Oleh</th><th>Aksi</th></tr></thead>
-                            <tbody id="tbToken"></tbody>
-                        </table>
-                    </div>
+                <div class="panel" style="max-width:640px">
+                    <form id="adminBuatForm">
+                        <div class="mb-3">
+                            <label class="form-label" for="adminBaruNama">Nama lengkap</label>
+                            <input class="form-control" id="adminBaruNama" required maxlength="100">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label" for="adminBaruEmail">Email</label>
+                            <input class="form-control" id="adminBaruEmail" type="email" required maxlength="100">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label" for="adminBaruPassword">Kata sandi (minimal 6 karakter)</label>
+                            <input class="form-control" id="adminBaruPassword" type="password" minlength="6" required autocomplete="new-password">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label" for="adminBaruKonfirmasi">Konfirmasi kata sandi</label>
+                            <input class="form-control" id="adminBaruKonfirmasi" type="password" minlength="6" required autocomplete="new-password">
+                        </div>
+                        <div id="adminBuatMsg" class="small mb-3" role="status" aria-live="polite"></div>
+                        <button class="btn btn-brand" type="submit">Buat Akun Admin</button>
+                    </form>
                 </div>
             </section>
 
             <section id="tab-log" class="d-none">
                 <h1>Log Aktivitas Admin</h1>
-                <p class="text-secondary">Catatan seluruh aktivitas admin (login, logout, kelola hewan, persetujuan adopsi, dan token).</p>
+                <p class="text-secondary">Catatan login, logout, pengelolaan hewan, persetujuan adopsi, dan pembuatan akun admin.</p>
                 <div class="panel">
                     <div class="table-responsive">
                         <table class="table align-middle mb-0">
                             <thead><tr><th>Waktu</th><th>Admin</th><th>Aksi</th><th>Detail</th></tr></thead>
                             <tbody id="tbLog"></tbody>
                         </table>
+                    </div>
+                </div>
+            </section>
+
+            <section id="tab-reset-password" class="d-none">
+                <h1>Reset Password</h1>
+                <p class="text-secondary">Ubah kata sandi akun admin Anda atau reset kata sandi pengguna/admin lainnya.</p>
+
+                <div class="row g-4">
+                    <div class="col-lg-6">
+                        <div class="panel">
+                            <h2 class="h5 mb-3">Ubah Password Akun Saya</h2>
+                            <form id="admOwnPwForm">
+                                <div class="mb-3" id="admOldPwGroup">
+                                    <label class="form-label">Kata sandi saat ini</label>
+                                    <input type="password" class="form-control" id="admOldPw" placeholder="Masukkan kata sandi lama">
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label">Kata sandi baru (minimal 6 karakter)</label>
+                                    <input type="password" class="form-control" id="admNewPw" minlength="6" required placeholder="Masukkan kata sandi baru">
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label">Konfirmasi kata sandi baru</label>
+                                    <input type="password" class="form-control" id="admConfPw" minlength="6" required placeholder="Ulangi kata sandi baru">
+                                </div>
+                                <div id="admOwnPwMsg" class="small mb-3"></div>
+                                <button type="submit" class="btn btn-brand">Simpan Password Saya</button>
+                            </form>
+                        </div>
+                    </div>
+
+                    <div class="col-lg-6">
+                        <div class="panel">
+                            <h2 class="h5 mb-3">Reset Password Pengguna / Admin</h2>
+                            <form id="admResetUserForm">
+                                <div class="mb-3">
+                                    <label class="form-label">Pilih Akun</label>
+                                    <select class="form-select" id="admTargetUser" required>
+                                        <option value="">Memuat daftar akun...</option>
+                                    </select>
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label">Password Baru (minimal 6 karakter)</label>
+                                    <input type="password" class="form-control" id="admTargetPw" minlength="6" required placeholder="Masukkan password baru">
+                                </div>
+                                <div id="admTargetPwMsg" class="small mb-3"></div>
+                                <button type="submit" class="btn btn-brand">Reset Password Akun</button>
+                            </form>
+                        </div>
                     </div>
                 </div>
             </section>
@@ -157,7 +220,14 @@
                         <select id="hEnergi" class="form-select"><option value="rendah">Rendah</option><option value="sedang" selected>Sedang</option><option value="tinggi">Tinggi</option></select>
                     </div>
                     <div class="col-md-6"><label class="form-label">Lokasi</label><input id="hLokasi" class="form-control" placeholder="cth: Jakarta Selatan"></div>
-                    <div class="col-md-6"><label class="form-label">Nama File Foto</label><input id="hFoto" class="form-control" placeholder="cth: milo.jpg"></div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="hFoto">Foto Hewan</label>
+                        <input id="hFoto" type="file" class="form-control" accept="image/jpeg,image/png,image/webp">
+                        <div class="form-text">JPG, PNG, atau WebP (maksimal 2 MB). Kosongkan saat edit untuk mempertahankan foto saat ini.</div>
+                    </div>
+                    <div class="col-12 d-none" id="hFotoPreviewWrap">
+                        <img id="hFotoPreview" class="rounded" alt="Pratinjau foto hewan" style="max-width:180px;max-height:140px;object-fit:cover">
+                    </div>
                     <div class="col-12 d-flex gap-4">
                         <div class="form-check"><input class="form-check-input" type="checkbox" id="hAnak" checked><label class="form-check-label" for="hAnak">Ramah anak</label></div>
                         <div class="form-check"><input class="form-check-input" type="checkbox" id="hHewanLain" checked><label class="form-check-label" for="hHewanLain">Ramah hewan lain</label></div>
@@ -173,15 +243,53 @@
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="js/app.js"></script>
+    <script src="js/app.js?v=5"></script>
     <script>
         const BADGE = { menunggu: 'warning', diterima: 'success', ditolak: 'danger' };
         const ST_BADGE = { tersedia: 'success', proses_adopsi: 'warning', diadopsi: 'secondary' };
-        const modal = new bootstrap.Modal('#hewanModal');
+        const hewanModal = bootstrap.Modal.getOrCreateInstance(document.getElementById('hewanModal'));
+        const hewanForm = document.getElementById('hewanForm');
+        const tbHewan = document.getElementById('tbHewan');
+        const modalTitle = document.getElementById('modalTitle');
+        const hId = document.getElementById('hId');
+        const hNama = document.getElementById('hNama');
+        const hJenis = document.getElementById('hJenis');
+        const hStatus = document.getElementById('hStatus');
+        const hRas = document.getElementById('hRas');
+        const hUmur = document.getElementById('hUmur');
+        const hBerat = document.getElementById('hBerat');
+        const hGender = document.getElementById('hGender');
+        const hUkuran = document.getElementById('hUkuran');
+        const hEnergi = document.getElementById('hEnergi');
+        const hLokasi = document.getElementById('hLokasi');
+        const hFoto = document.getElementById('hFoto');
+        const hAnak = document.getElementById('hAnak');
+        const hHewanLain = document.getElementById('hHewanLain');
+        const hDesk = document.getElementById('hDesk');
+        const adminBuatForm = document.getElementById('adminBuatForm');
+        const adminBuatMsg = document.getElementById('adminBuatMsg');
+        const adminBaruNama = document.getElementById('adminBaruNama');
+        const adminBaruEmail = document.getElementById('adminBaruEmail');
+        const adminBaruPassword = document.getElementById('adminBaruPassword');
+        const adminBaruKonfirmasi = document.getElementById('adminBaruKonfirmasi');
         let daftarHewan = [];
+        let fotoPreviewUrl = null;
+
+        function tampilkanPreviewFoto(src) {
+            const preview = document.getElementById('hFotoPreview');
+            const wrap = document.getElementById('hFotoPreviewWrap');
+            preview.src = src || '';
+            wrap.classList.toggle('d-none', !src);
+        }
+
+        hFoto.onchange = () => {
+            if (fotoPreviewUrl) URL.revokeObjectURL(fotoPreviewUrl);
+            fotoPreviewUrl = hFoto.files[0] ? URL.createObjectURL(hFoto.files[0]) : null;
+            tampilkanPreviewFoto(fotoPreviewUrl || (hId.value ? petPhotoUrl(daftarHewan.find(x => +x.id === +hId.value)?.foto) : ''));
+        };
 
         function bukaTab(nama) {
-            ['ringkasan', 'hewan', 'pengajuan', 'token', 'log'].forEach(t => {
+            ['ringkasan', 'hewan', 'pengajuan', 'admin-baru', 'log', 'reset-password'].forEach(t => {
                 document.getElementById('tab-' + t).classList.toggle('d-none', t !== nama);
             });
             document.querySelectorAll('.side a[data-tab]').forEach(a => {
@@ -199,42 +307,82 @@
             muat();
         }
 
+        function setSelectValue(selectEl, value, fallback) {
+            const target = String(value || '').trim().toLowerCase();
+            const match = Array.from(selectEl.options).find(
+                opt => opt.value.toLowerCase() === target || opt.text.toLowerCase() === target
+            );
+            selectEl.value = match ? match.value : fallback;
+        }
+
         function bukaFormHewan(id = null) {
             const h = id ? daftarHewan.find(x => +x.id === +id) : null;
+            if (fotoPreviewUrl) URL.revokeObjectURL(fotoPreviewUrl);
+            fotoPreviewUrl = null;
             modalTitle.textContent = h ? 'Edit Data Hewan' : 'Tambah Hewan Baru';
             hId.value = h ? h.id : '';
             hNama.value = h?.nama || '';
-            hJenis.value = h?.jenis || 'Anjing';
-            hStatus.value = h?.status || 'tersedia';
+            setSelectValue(hJenis, h?.jenis, 'Anjing');
+            setSelectValue(hStatus, h?.status, 'tersedia');
             hRas.value = h?.ras || '';
             hUmur.value = h?.umur || '';
             hBerat.value = h?.berat || '';
-            hGender.value = h?.jenis_kelamin || 'Jantan';
-            hUkuran.value = h?.ukuran || 'sedang';
-            hEnergi.value = h?.tingkat_energi || 'sedang';
+            setSelectValue(hGender, h?.jenis_kelamin, 'Jantan');
+            setSelectValue(hUkuran, h?.ukuran, 'sedang');
+            setSelectValue(hEnergi, h?.tingkat_energi, 'sedang');
             hLokasi.value = h?.lokasi || '';
-            hFoto.value = h?.foto || '';
+            hFoto.value = '';
+            tampilkanPreviewFoto(h ? petPhotoUrl(h.foto) : '');
             hAnak.checked = h ? !!+h.ramah_anak : true;
             hHewanLain.checked = h ? !!+h.ramah_hewan_lain : true;
             hDesk.value = h?.deskripsi || '';
-            modal.show();
+            hewanModal.show();
         }
+
+        tbHewan.addEventListener('click', e => {
+            const button = e.target.closest('[data-edit-hewan]');
+            if (button) bukaFormHewan(button.dataset.editHewan);
+        });
 
         hewanForm.onsubmit = async e => {
             e.preventDefault();
+            const fields = {
+                id: hId.value,
+                nama: hNama.value.trim(),
+                jenis: hJenis.value.trim(),
+                status: hStatus.value,
+                ras: hRas.value,
+                umur: hUmur.value,
+                berat: hBerat.value,
+                jenis_kelamin: hGender.value,
+                ukuran: hUkuran.value,
+                tingkat_energi: hEnergi.value,
+                lokasi: hLokasi.value,
+                deskripsi: hDesk.value,
+                ramah_anak: hAnak.checked ? 1 : 0,
+                ramah_hewan_lain: hHewanLain.checked ? 1 : 0
+            };
+            if (!fields.nama || !fields.jenis) {
+                alert('Nama dan jenis wajib diisi');
+                return;
+            }
+            if (hFoto.files[0] && hFoto.files[0].size > 2 * 1024 * 1024) {
+                alert('Ukuran foto maksimal 2 MB.');
+                return;
+            }
+
+            let body = fields;
+            if (hFoto.files[0]) {
+                body = new FormData();
+                Object.entries(fields).forEach(([key, value]) => body.append(key, value));
+                body.append('foto', hFoto.files[0]);
+            }
             const r = await api('admin.php?aksi=hewan_simpan', {
                 method: 'POST',
-                body: {
-                    id: hId.value || undefined,
-                    nama: hNama.value, jenis: hJenis.value, status: hStatus.value,
-                    ras: hRas.value, umur: hUmur.value, berat: hBerat.value,
-                    jenis_kelamin: hGender.value, ukuran: hUkuran.value, tingkat_energi: hEnergi.value,
-                    lokasi: hLokasi.value, foto: hFoto.value, deskripsi: hDesk.value,
-                    ramah_anak: hAnak.checked ? 1 : 0, ramah_hewan_lain: hHewanLain.checked ? 1 : 0
-                }
+                body
             });
             alert(r.data.message);
-            if (r.ok) { modal.hide(); muat(); }
+            if (r.ok) { hewanModal.hide(); muat(); }
         };
 
         async function hapusHewan(id, nama) {
@@ -244,16 +392,26 @@
             muat();
         }
 
-        async function buatToken() {
-            const r = await api('admin.php?aksi=token_buat', { method: 'POST', body: {} });
-            alert(r.data.token ? `${r.data.message}: ${r.data.token}` : r.data.message);
-            muat();
-        }
+        adminBuatForm.onsubmit = async e => {
+            e.preventDefault();
+            adminBuatMsg.className = 'small mb-3 text-danger';
+            if (adminBaruPassword.value !== adminBaruKonfirmasi.value) {
+                adminBuatMsg.textContent = 'Konfirmasi kata sandi tidak cocok.';
+                return;
+            }
 
-        function salinToken(kode) {
-            navigator.clipboard?.writeText(kode);
-            alert('Kode disalin: ' + kode);
-        }
+            const r = await api('admin.php?aksi=admin_buat', {
+                method: 'POST',
+                body: {
+                    nama: adminBaruNama.value.trim(),
+                    email: adminBaruEmail.value.trim(),
+                    password: adminBaruPassword.value
+                }
+            });
+            adminBuatMsg.className = 'small mb-3 ' + (r.ok ? 'text-success' : 'text-danger');
+            adminBuatMsg.textContent = r.data.message || 'Terjadi kesalahan.';
+            if (r.ok) adminBuatForm.reset();
+        };
 
         async function muat() {
             await loadSession();
@@ -309,20 +467,10 @@
                     <td>${h.lokasi || '-'}</td>
                     <td><span class="badge text-bg-${ST_BADGE[h.status] || 'secondary'}">${h.status}</span></td>
                     <td>
-                        <button class="btn btn-sm btn-line me-1" onclick="bukaFormHewan(${h.id})">Edit</button>
-                        <button class="btn btn-sm btn-outline-danger" onclick="hapusHewan(${h.id},'${h.nama.replace(/'/g, "\\'")}')">Hapus</button>
+                        <button type="button" class="btn btn-sm btn-line me-1" data-edit-hewan="${h.id}">Edit</button>
+                        <button type="button" class="btn btn-sm btn-outline-danger" onclick="hapusHewan(${h.id},'${h.nama.replace(/'/g, "\\'")}')">Hapus</button>
                     </td>
                 </tr>`).join('') || '<tr><td colspan="6">Belum ada data hewan.</td></tr>';
-
-            const tk = (await api('admin.php?aksi=token_list')).data;
-            tbToken.innerHTML = (Array.isArray(tk) ? tk : []).map(t => `
-                <tr>
-                    <td><code>${t.token}</code></td>
-                    <td>${t.pembuat}</td>
-                    <td><span class="badge text-bg-${t.pemakai ? 'secondary' : 'success'}">${t.pemakai ? 'Sudah dipakai' : 'Tersedia'}</span></td>
-                    <td>${t.pemakai ? `${t.pemakai} (${t.email_pemakai})` : '-'}</td>
-                    <td>${t.pemakai ? '-' : `<button class="btn btn-sm btn-line" onclick="salinToken('${t.token}')">Salin</button>`}</td>
-                </tr>`).join('') || '<tr><td colspan="5">Belum ada kode register.</td></tr>';
 
             const lg = (await api('admin.php?aksi=log_aktivitas')).data;
             tbLog.innerHTML = (Array.isArray(lg) ? lg : []).map(l => `
@@ -332,10 +480,48 @@
                     <td><span class="badge text-bg-light border">${l.aksi}</span></td>
                     <td class="small">${l.detail || '-'}</td>
                 </tr>`).join('') || '<tr><td colspan="4">Belum ada aktivitas admin.</td></tr>';
+
+            const us = (await api('admin.php?aksi=users_list')).data;
+            const userArr = Array.isArray(us) ? us : [];
+            admTargetUser.innerHTML = userArr.length
+                ? userArr.map(u => `<option value="${u.id}">[${u.role.toUpperCase()}] ${u.nama} (${u.email})</option>`).join('')
+                : '<option value="">Belum ada akun</option>';
+
+            if (admOldPwGroup) {
+                admOldPwGroup.classList.toggle('d-none', USER.auth_provider === 'google');
+            }
         }
 
+        admOwnPwForm.onsubmit = async e => {
+            e.preventDefault();
+            admOwnPwMsg.className = 'small mb-3 text-danger';
+            if (admNewPw.value !== admConfPw.value) {
+                admOwnPwMsg.textContent = 'Konfirmasi kata sandi tidak cocok.';
+                return;
+            }
+            const r = await api('auth.php?aksi=change_password', {
+                method: 'POST',
+                body: { old_password: admOldPw.value, new_password: admNewPw.value }
+            });
+            admOwnPwMsg.className = 'small mb-3 ' + (r.ok ? 'text-success' : 'text-danger');
+            admOwnPwMsg.textContent = r.data.message || 'Terjadi kesalahan';
+            if (r.ok) { admOwnPwForm.reset(); muat(); }
+        };
+
+        admResetUserForm.onsubmit = async e => {
+            e.preventDefault();
+            admTargetPwMsg.className = 'small mb-3 text-danger';
+            const r = await api('admin.php?aksi=reset_user_password', {
+                method: 'POST',
+                body: { user_id: admTargetUser.value, new_password: admTargetPw.value }
+            });
+            admTargetPwMsg.className = 'small mb-3 ' + (r.ok ? 'text-success' : 'text-danger');
+            admTargetPwMsg.textContent = r.data.message || 'Terjadi kesalahan';
+            if (r.ok) { admResetUserForm.reset(); muat(); }
+        };
+
         const hash = location.hash.replace('#', '');
-        if (['ringkasan', 'hewan', 'pengajuan', 'token', 'log'].includes(hash)) bukaTab(hash);
+        if (['ringkasan', 'hewan', 'pengajuan', 'admin-baru', 'log', 'reset-password'].includes(hash)) bukaTab(hash);
         muat();
     </script>
 </body>

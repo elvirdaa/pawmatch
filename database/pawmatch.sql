@@ -6,9 +6,22 @@ CREATE TABLE users (
     id INT AUTO_INCREMENT PRIMARY KEY,
     nama VARCHAR(100) NOT NULL,
     email VARCHAR(100) NOT NULL UNIQUE,
-    password VARCHAR(255) NOT NULL,
+    password VARCHAR(255) NOT NULL DEFAULT '',
+    google_id VARCHAR(100) NULL UNIQUE,
+    auth_provider ENUM('local', 'google') DEFAULT 'local',
     role ENUM('user', 'admin') DEFAULT 'user',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Tabel token reset password
+CREATE TABLE password_resets (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    token VARCHAR(64) NOT NULL,
+    expires_at DATETIME NOT NULL,
+    used_at TIMESTAMP NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
 
 -- Tabel hewan
@@ -78,17 +91,6 @@ CREATE TABLE notifikasi (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
     FOREIGN KEY (adopsi_id) REFERENCES adopsi(id) ON DELETE CASCADE
-);
-
-CREATE TABLE admin_tokens (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    token VARCHAR(64) NOT NULL UNIQUE,
-    dibuat_oleh INT NOT NULL,
-    dipakai_oleh INT NULL,
-    dipakai_at TIMESTAMP NULL,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (dibuat_oleh) REFERENCES users(id) ON DELETE CASCADE,
-    FOREIGN KEY (dipakai_oleh) REFERENCES users(id) ON DELETE SET NULL
 );
 
 CREATE TABLE admin_logs (
