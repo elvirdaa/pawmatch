@@ -172,21 +172,18 @@
                 <div class="modal-body">
                     <form id="reqResetForm">
                         <p class="small text-secondary mb-2">
-                            Masukkan email akun Pengguna atau Admin Anda untuk membuat kode reset password.
+                            Masukkan email akun Anda. Jika terdaftar, kami akan mengirim tautan reset yang berlaku selama 30 menit.
                         </p>
                         <div class="input-group mb-2">
                             <input type="email" class="form-control" id="rstEmail" placeholder="Email terdaftar" required>
-                            <button type="submit" class="btn btn-brand">Minta Kode</button>
+                            <button type="submit" class="btn btn-brand">Kirim Tautan</button>
                         </div>
                     </form>
 
-                    <div id="rstCodeBox" class="alert alert-info small py-2 d-none"></div>
+                    <div id="rstNotice" class="alert alert-info small py-2 d-none"></div>
 
                     <form id="doResetForm" class="d-none mt-3">
-                        <div class="mb-2">
-                            <label class="form-label small">Kode Reset</label>
-                            <input type="text" class="form-control" id="rstCode" placeholder="Contoh: A1B2C3" required>
-                        </div>
+                        <input type="hidden" id="rstToken">
                         <div class="mb-2">
                             <label class="form-label small">Kata Sandi Baru (min. 6 karakter)</label>
                             <div class="input-group">
@@ -238,12 +235,13 @@
             history.replaceState(null, '', location.pathname + location.hash);
         }
 
-        const resetModal = new bootstrap.Modal('#resetModal');
+        const resetModal = new bootstrap.Modal(document.getElementById('resetModal'));
         btnLupa.onclick = e => {
             e.preventDefault();
             rstEmail.value = inEmail.value || '';
             rstMsg.textContent = '';
-            rstCodeBox.classList.add('d-none');
+            rstNotice.classList.add('d-none');
+            reqResetForm.classList.remove('d-none');
             doResetForm.classList.add('d-none');
             resetModal.show();
         };
@@ -251,7 +249,7 @@
         reqResetForm.onsubmit = async e => {
             e.preventDefault();
             rstMsg.textContent = '';
-            rstCodeBox.classList.add('d-none');
+            rstNotice.classList.add('d-none');
             const res = await fetch('api/auth.php?aksi=request_reset', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
@@ -265,13 +263,11 @@
             const d = await res.json();
             if (!res.ok) {
                 rstMsg.className = 'small mt-2 text-danger';
-                rstMsg.textContent = d.message || 'Gagal meminta kode reset.';
+                rstMsg.textContent = d.message || 'Gagal meminta tautan reset.';
                 return;
             }
-            rstCodeBox.classList.remove('d-none');
-            rstCodeBox.innerHTML = `Kode reset Anda: <b>${d.reset_code}</b> (berlaku 15 menit).`;
-            rstCode.value = d.reset_code;
-            doResetForm.classList.remove('d-none');
+            rstNotice.classList.remove('d-none');
+            rstNotice.textContent = d.message || 'Jika email terdaftar, tautan reset akan dikirim.';
         };
 
         doResetForm.onsubmit = async e => {
@@ -285,8 +281,7 @@
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    email: rstEmail.value,
-                    code: rstCode.value,
+                    token: rstToken.value,
                     password: rstPass.value
                 })
             }).catch(() => null);
@@ -302,7 +297,28 @@
             rstMsg.className = 'small mt-2 text-success';
             rstMsg.textContent = d.message;
             doResetForm.reset();
+            doResetForm.classList.add('d-none');
+            reqResetForm.classList.remove('d-none');
+            rstNotice.classList.add('d-none');
         };
+
+        const resetTokenFromUrl = new URLSearchParams(location.hash.slice(1)).get('reset');
+        if (resetTokenFromUrl !== null) {
+            history.replaceState(null, '', location.pathname + location.search);
+            reqResetForm.classList.add('d-none');
+            rstNotice.classList.add('d-none');
+            if (/^[a-f0-9]{64}$/i.test(resetTokenFromUrl)) {
+                rstToken.value = resetTokenFromUrl;
+                doResetForm.classList.remove('d-none');
+                rstMsg.className = 'small mt-2 text-secondary';
+                rstMsg.textContent = 'Masukkan kata sandi baru untuk akun Anda.';
+            } else {
+                doResetForm.classList.add('d-none');
+                rstMsg.className = 'small mt-2 text-danger';
+                rstMsg.textContent = 'Tautan reset tidak valid.';
+            }
+            resetModal.show();
+        }
 
         // Kirim form ke backend PHP
         authForm.onsubmit = async e => {

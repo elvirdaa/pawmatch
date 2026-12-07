@@ -15,6 +15,9 @@
     --ok: #2F7473;
     --yel: #FFF2A5;
     --red: #F5A89A;
+    --surface: #FFF9EE;
+    --shadow-sm: 0 4px 14px rgba(31, 59, 58, .06);
+    --shadow-md: 0 10px 28px rgba(31, 59, 58, .1);
 }
 
 /* ==============================
@@ -115,6 +118,7 @@ a {
     font-weight: 600;
     padding: .65rem 1.3rem;
     border: 0;
+    transition: all .2s ease;
 }
 
 .btn-brand {
@@ -125,11 +129,13 @@ a {
 .btn-brand:hover {
     background: var(--brand-d);
     color: var(--ink);
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(85, 154, 153, .3);
 }
 
 .btn-line,
 .btn-mint {
-    background: transparent;
+    background: rgba(255, 255, 255, .45);
     color: var(--ink);
     border: 1px solid var(--sand);
 }
@@ -137,6 +143,7 @@ a {
 .btn-line:hover,
 .btn-mint:hover {
     background: var(--ink);
+    border-color: var(--ink);
     color: #fff;
 }
 
@@ -363,10 +370,10 @@ a {
 .quote,
 .stats,
 .stat {
-    background: #FFF8EA;
+    background: var(--surface);
     border: 1px solid var(--sand);
-    border-radius: 12px;
-    box-shadow: none;
+    border-radius: 14px;
+    box-shadow: var(--shadow-sm);
 }
 
 .panel {
@@ -374,7 +381,26 @@ a {
 }
 
 .filter {
-    padding: 1.2rem;
+    padding: 1.35rem;
+}
+
+.stat {
+    padding: 1.25rem 1.4rem;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: .35rem;
+    transition: transform .2s ease, box-shadow .2s ease;
+}
+
+.stat:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-md);
+}
+
+.stat div {
+    font-size: .85rem;
+    color: var(--mute);
+    font-weight: 600;
 }
 
 .filter h6 {
@@ -430,15 +456,21 @@ a {
 ============================== */
 
 .pet-card {
-    background: #FFF8EA;
+    background: var(--surface);
     border: 1px solid var(--sand);
-    border-radius: 12px;
+    border-radius: 16px;
     padding: 0;
     height: 100%;
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    box-shadow: none;
+    box-shadow: var(--shadow-sm);
+    transition: transform .25s ease, box-shadow .25s ease;
+}
+
+.pet-card:hover {
+    transform: translateY(-4px);
+    box-shadow: var(--shadow-md);
 }
 
 .pet-img {
@@ -454,6 +486,14 @@ a {
     position: absolute;
     inset: 0;
     border-radius: 0;
+}
+
+.pet-img .photo img {
+    transition: transform .35s ease;
+}
+
+.pet-card:hover .pet-img .photo img {
+    transform: scale(1.04);
 }
 
 .pet-img .photo span {
@@ -773,20 +813,76 @@ footer a {
     background: var(--ink);
     min-height: 100vh;
     padding: 1.5rem 1rem;
+    position: sticky;
+    top: 0;
 }
 
 .side a {
-    display: block;
-    color: #FFEFD2;
-    padding: .65rem 1rem;
-    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    gap: .6rem;
+    color: rgba(255, 239, 210, .88);
+    padding: .7rem 1rem;
+    border-radius: 10px;
     font-weight: 500;
+    margin-bottom: .25rem;
+    transition: background .18s ease, color .18s ease, transform .18s ease;
 }
 
 .side a.on,
 .side a:hover {
     background: var(--cream);
     color: var(--ink);
+    font-weight: 700;
+}
+
+.panel .table {
+    --bs-table-bg: transparent;
+    --bs-table-hover-bg: rgba(240, 210, 160, .2);
+    margin-bottom: 0;
+}
+
+.panel .table thead th {
+    font-size: .74rem;
+    text-transform: uppercase;
+    letter-spacing: .05em;
+    color: var(--mute);
+    border-bottom: 1.5px solid var(--sand);
+    padding-top: .75rem;
+    padding-bottom: .75rem;
+}
+
+.panel .table tbody td {
+    border-bottom-color: rgba(240, 210, 160, .45);
+    padding-top: .85rem;
+    padding-bottom: .85rem;
+}
+
+.modal-content {
+    background: var(--surface);
+    border: 1px solid var(--sand);
+    border-radius: 16px;
+    box-shadow: var(--shadow-md);
+}
+
+.modal-header,
+.modal-footer {
+    border-color: rgba(240, 210, 160, .6);
+}
+
+.pagination .page-link {
+    background: var(--surface);
+    border-color: var(--sand);
+    color: var(--ink);
+    border-radius: 8px;
+    margin: 0 2px;
+    font-weight: 600;
+}
+
+.pagination .page-item.active .page-link {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: #fff;
 }
 
 .bars {
@@ -957,6 +1053,12 @@ footer a {
 ============================== */
 
 @media (max-width: 768px) {
+
+    .side {
+        min-height: auto;
+        position: static;
+        padding: 1rem;
+    }
 
     .stats {
         grid-template-columns: 1fr 1fr;

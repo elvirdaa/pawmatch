@@ -11,16 +11,34 @@ const DB_USER = 'root';
 const DB_PASS = '';
 const DB_NAME = 'pawmatch';
 
-// Konfigurasi Google OAuth 2.0 (isi dari Google Cloud Console -> Credentials)
-const GOOGLE_CLIENT_ID = '';
-const GOOGLE_CLIENT_SECRET = '';
-const GOOGLE_REDIRECT_URI = ''; // Kosongkan untuk otomatis: http(s)://host/pawmatch/api/auth.php?aksi=google_callback
-
 function respond($data, $code = 200) {
     http_response_code($code);
     echo json_encode($data, JSON_UNESCAPED_UNICODE);
     exit;
 }
+
+function appConfigValue($key, $environmentName, $default = '') {
+    static $localSettings = null;
+    if ($localSettings === null) {
+        $localFile = __DIR__ . '/config.local.php';
+        $localSettings = is_file($localFile) ? require $localFile : [];
+        if (!is_array($localSettings)) {
+            respond(['message' => 'api/config.local.php harus mengembalikan array konfigurasi'], 500);
+        }
+    }
+
+    $value = $localSettings[$key] ?? '';
+    if (!is_string($value) || trim($value) === '') {
+        $value = getenv($environmentName);
+    }
+    return is_string($value) && trim($value) !== '' ? trim($value) : $default;
+}
+
+define('GOOGLE_CLIENT_ID', appConfigValue('google_client_id', 'PAWMATCH_GOOGLE_CLIENT_ID'));
+define('GOOGLE_CLIENT_SECRET', appConfigValue('google_client_secret', 'PAWMATCH_GOOGLE_CLIENT_SECRET'));
+define('GOOGLE_REDIRECT_URI', appConfigValue('google_redirect_uri', 'PAWMATCH_GOOGLE_REDIRECT_URI'));
+define('APP_BASE_URL', appConfigValue('app_base_url', 'PAWMATCH_APP_BASE_URL', 'http://localhost/pawmatch'));
+define('PASSWORD_RESET_FROM_EMAIL', appConfigValue('password_reset_from_email', 'PAWMATCH_PASSWORD_RESET_FROM_EMAIL'));
 
 try {
     $pdo = new PDO(
@@ -34,10 +52,8 @@ try {
         ]
     );
 } catch (PDOException $e) {
-    respond([
-        'message' => 'Koneksi database gagal',
-        'detail' => $e->getMessage() // Hapus baris ini jika aplikasi sudah selesai
-    ], 500);
+    error_log('PawMatch database connection failed: ' . $e->getMessage());
+    respond(['message' => 'Koneksi database gagal'], 500);
 }
 
 // Baca body JSON (fallback ke $_POST)

@@ -1,44 +1,65 @@
 # PawMatch
 
-Platform adopsi hewan berbasis web. **Frontend:** HTML, CSS, Bootstrap 5, JavaScript. **Backend:** PHP (PDO). **Database:** MySQL/MariaDB.
+## 1. Deskripsi singkat proyek
 
-## Fitur utama
-- Register & login (password di-hash `password_hash`, sesi PHP) + **Google OAuth 2.0**
-- **Reset password** tersedia melalui "Lupa kata sandi?" di halaman login; setelah login, pengguna dan admin dapat mengubah kata sandi dari profil
-- Pendaftaran mandiri hanya untuk akun pengguna; admin lama dapat mendaftarkan admin baru melalui Dashboard Admin
-- Cari & filter hewan, detail hewan, skor kecocokan (match) berdasarkan preferensi
-- Hewan yang sudah diadopsi disembunyikan dari katalog pengguna dan tersedia di menu Riwayat Adopsi admin
-- Wishlist/favorit per user
-- Pengajuan adopsi + riwayat status
-- Notifikasi otomatis saat status pengajuan berubah
-- Dashboard admin (statistik, terima/tolak pengajuan, kelola hewan yang belum diadopsi, riwayat adopsi, CRUD akun admin, log aktivitas)
-- Tabel dashboard ditampilkan dengan pagination 6 baris per halaman agar daftar panjang tetap ringkas
+PawMatch adalah website adopsi hewan yang membantu calon adopter mencari hewan, melihat informasi dan foto, lalu mengajukan adopsi. Admin mengelola data hewan dan pengajuan melalui dashboard.
 
-## Konfigurasi Google OAuth (Opsional)
-1. Buka [Google Cloud Console](https://console.cloud.google.com/) → **APIs & Services** → **Credentials**.
-2. Buat **OAuth 2.0 Client ID** (Application type: **Web application**).
-3. Tambahkan **Authorized redirect URI**:
-   `http://localhost/pawmatch/api/auth.php?aksi=google_callback`
-4. Salin **Client ID** dan **Client Secret** ke konstanta `GOOGLE_CLIENT_ID` dan `GOOGLE_CLIENT_SECRET` di `api/config.php`.
+Website dibuat menggunakan HTML, CSS, Bootstrap, dan JavaScript. Backend menggunakan PHP dengan PDO, sedangkan database menggunakan MySQL atau MariaDB.
 
-## Cara menjalankan (XAMPP)
-1. Salin folder project ke `C:\xampp\htdocs\pawmatch`.
-2. Start **Apache** dan **MySQL** di XAMPP.
-3. Buka `http://localhost/phpmyadmin` → tab **Import** → pilih `database/pawmatch.sql`.
-4. (Jika perlu) sesuaikan kredensial DB di `api/config.php`.
-5. Buat admin pertama dari Command Prompt:
-   `C:\xampp\php\php.exe C:\xampp\htdocs\pawmatch\api\setup_admin.php`
-   Akun awal: `admin@pawmatch.test` / `admin123`. Segera ganti kata sandi setelah login.
-6. Setelah login, admin dapat membuka menu **Daftarkan Admin** di Dashboard Admin untuk membuat, mengedit, atau menghapus akun admin. Saat mengedit, kata sandi boleh dikosongkan agar tidak berubah; admin yang sedang login dan admin terakhir tidak dapat dihapus.
-7. Buka `http://localhost/pawmatch/index.html`.
+## 2. Fitur-fitur utama
 
-## Struktur
-```
-api/        endpoint PHP (auth, hewan, wishlist, adopsi, notifikasi, preferensi, admin)
-database/   pawmatch.sql (skema + data awal)
-css/ js/ img/  aset frontend
-*.html      halaman
-```
+- Registrasi dan login pengguna; admin masuk melalui halaman login yang sama.
+- Login Google untuk akun pengguna.
+- Reset kata sandi melalui tautan email sekali pakai yang berlaku selama 30 menit.
+- Katalog hewan dengan pencarian, filter, detail, dan pencocokan preferensi.
+- Unggah dan pengelolaan foto hewan.
+- Favorit, pengajuan adopsi, notifikasi status, dan riwayat pengajuan.
+- Hewan yang sudah diadopsi disembunyikan dari katalog publik dan tersedia di riwayat adopsi admin.
+- Dashboard admin untuk mengelola hewan, akun admin, pengajuan, dan log aktivitas.
+- Pagination pada tabel dashboard.
 
-## Screenshot
-(tambahkan screenshot tampilan website di sini)
+## 3. Cara menjalankan website (setup)
+
+### Persyaratan
+
+- XAMPP dengan Apache, PHP 8.0 atau lebih baru, dan MySQL/MariaDB.
+- Browser web.
+
+### Instalasi
+
+1. Letakkan folder proyek di `C:\xampp\htdocs\pawmatch`.
+2. Jalankan **Apache** dan **MySQL** melalui XAMPP.
+3. Buka `http://localhost/phpmyadmin`, pilih **Import**, lalu impor file `database/pawmatch.sql`.
+4. Jika pengaturan database berbeda dari bawaan XAMPP, sesuaikan koneksi database di `api/config.php`.
+5. Siapkan konfigurasi lokal. Dari PowerShell di folder proyek, salin templat hanya jika file konfigurasi belum tersedia:
+
+   ```powershell
+   if (-not (Test-Path api\config.local.php)) {
+       Copy-Item api\config.local.example.php api\config.local.php
+   }
+   ```
+
+   Isi nilai yang diperlukan di `api/config.local.php`. File ini diabaikan Git; jangan unggah atau bagikan kredensialnya.
+6. Buat admin pertama dari Command Prompt:
+
+   ```powershell
+   C:\xampp\php\php.exe C:\xampp\htdocs\pawmatch\api\setup_admin.php
+   ```
+
+   Akun awal: `admin@pawmatch.test` dengan kata sandi `admin123`. Segera ganti kata sandi setelah login.
+7. Buka website di `http://localhost/pawmatch/index.html`.
+
+### Pengaturan email reset kata sandi
+
+Isi `password_reset_from_email` di `api/config.local.php`. Konfigurasikan SMTP melalui Sendmail XAMPP: atur `sendmail_path` pada `C:\xampp\php\php.ini`, lalu isi server, port, TLS, dan autentikasi pada `C:\xampp\sendmail\sendmail.ini`. Restart Apache setelah mengubah konfigurasi. Gunakan app password jika diwajibkan penyedia email.
+
+### Pengaturan login Google (opsional)
+
+1. Buat OAuth Client ID bertipe **Web application** di [Google Cloud Console](https://console.cloud.google.com/).
+2. Daftarkan redirect URI berikut pada OAuth client:
+
+   ```text
+   http://localhost/pawmatch/api/auth.php?aksi=google_callback
+   ```
+3. Isi `google_client_id`, `google_client_secret`, dan `google_redirect_uri` di `api/config.local.php`. URI tersebut harus sama persis dengan yang didaftarkan di Google Cloud Console.
+4. Atur consent screen dan test user jika diperlukan, lalu restart Apache.

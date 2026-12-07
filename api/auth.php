@@ -57,6 +57,37 @@ function redirectLoginError($msg) {
     exit;
 }
 
+function passwordResetLink($token) {
+    if (!filter_var(APP_BASE_URL, FILTER_VALIDATE_URL)) return null;
+
+    $parts = parse_url(APP_BASE_URL);
+    if (!is_array($parts)) return null;
+    $scheme = strtolower($parts['scheme'] ?? '');
+    $host = strtolower($parts['host'] ?? '');
+    $localHosts = ['localhost', '127.0.0.1', '::1', '[::1]'];
+    if ($scheme !== 'https' && !($scheme === 'http' && in_array($host, $localHosts, true))) return null;
+    if (isset($parts['user']) || isset($parts['pass']) || isset($parts['query']) || isset($parts['fragment'])) return null;
+
+    return rtrim(APP_BASE_URL, '/') . '/login.html#reset=' . rawurlencode($token);
+}
+
+function sendPasswordResetEmail($email, $name, $url) {
+    if (!function_exists('mail')) return false;
+
+    $subject = '=?UTF-8?B?' . base64_encode('Tautan reset kata sandi PawMatch') . '?=';
+    $message = "Halo {$name},\r\n\r\n";
+    $message .= "Kami menerima permintaan untuk mengatur ulang kata sandi akun PawMatch Anda.\r\n";
+    $message .= "Buka tautan berikut dalam 30 menit untuk membuat kata sandi baru:\r\n{$url}\r\n\r\n";
+    $message .= "Jika Anda tidak meminta reset, abaikan email ini.\r\n";
+    $headers = [
+        'From: PawMatch <' . PASSWORD_RESET_FROM_EMAIL . '>',
+        'MIME-Version: 1.0',
+        'Content-Type: text/plain; charset=UTF-8',
+    ];
+
+    return @mail($email, $subject, $message, implode("\r\n", $headers));
+}
+
 if ($aksi === 'me') {
     respond(['user' => currentUser()]);
 }
@@ -85,7 +116,7 @@ if ($aksi === 'logout') {
 
 if ($aksi === 'google_login') {
     if (GOOGLE_CLIENT_ID === '' || GOOGLE_CLIENT_SECRET === '') {
-        redirectLoginError('Google OAuth belum dikonfigurasi. Isi GOOGLE_CLIENT_ID dan GOOGLE_CLIENT_SECRET di api/config.php.');
+        redirectLoginError('Login Google belum dikonfigurasi. Atur Client ID dan Client Secret di api/config.local.php.');
     }
     $state = bin2hex(random_bytes(16));
     $_SESSION['google_oauth_state'] = $state;
@@ -147,18 +178,29 @@ if ($aksi === 'google_callback') {
     }
 
     $gUser = $userRes['data'];
+    if (($gUser['email_verified'] ?? false) !== true) {
+        redirectLoginError('Google belum memverifikasi alamat email akun ini.');
+    }
     $email = strtolower(trim($gUser['email']));
     $googleId = trim($gUser['sub']);
     $nama = trim($gUser['name'] ?? '') ?: explode('@', $email)[0];
 
     ensureAuthSchema($pdo);
-    $st = $pdo->prepare('SELECT * FROM users WHERE google_id = ? OR email = ? LIMIT 1');
-    $st->execute([$googleId, $email]);
+    $st = $pdo->prepare('SELECT * FROM users WHERE google_id = ? LIMIT 1');
+    $st->execute([$googleId]);
     $u = $st->fetch();
+    if (!$u) {
+        $st = $pdo->prepare('SELECT * FROM users WHERE email = ? LIMIT 1');
+        $st->execute([$email]);
+        $u = $st->fetch();
+    }
 
     if ($u) {
         if ($u['role'] === 'admin') {
             redirectLoginError('Login Google hanya untuk pengguna. Admin silakan masuk menggunakan email dan kata sandi.');
+        }
+        if (!empty($u['google_id']) && !hash_equals((string)$u['google_id'], $googleId)) {
+            redirectLoginError('Akun Google ini tidak cocok dengan akun PawMatch yang terhubung.');
         }
         if (empty($u['google_id'])) {
             $pdo->prepare('UPDATE users SET google_id = ? WHERE id = ?')->execute([$googleId, $u['id']]);
@@ -247,45 +289,77 @@ if ($aksi === 'request_reset') {
     $email = strtolower(trim($d['email'] ?? ''));
     if (!filter_var($email, FILTER_VALIDATE_EMAIL)) respond(['message' => 'Format email tidak valid'], 400);
 
-    $st = $pdo->prepare('SELECT id, nama, role FROM users WHERE email = ?');
+    $link = passwordResetLink('token-check');
+    if ($link === null || !filter_var(PASSWORD_RESET_FROM_EMAIL, FILTER_VALIDATE_EMAIL)) {
+        respond(['message' => 'Reset email belum dikonfigurasi. Atur alamat aplikasi dan email pengirim di api/config.local.php, lalu konfigurasi SMTP XAMPP.'], 503);
+    }
+
+    $pdo->beginTransaction();
+    $st = $pdo->prepare('SELECT id, nama FROM users WHERE email = ? FOR UPDATE');
     $st->execute([$email]);
     $u = $st->fetch();
-    if (!$u) respond(['message' => 'Email tidak terdaftar'], 404);
+    $genericMessage = 'Jika email terdaftar, tautan reset akan dikirim dan berlaku selama 30 menit.';
+    if (!$u) {
+        $pdo->rollBack();
+        respond(['message' => $genericMessage], 202);
+    }
 
-    $code = strtoupper(bin2hex(random_bytes(3)));
+    $st = $pdo->prepare(
+        'SELECT id FROM password_resets
+         WHERE user_id = ? AND used_at IS NULL AND created_at >= DATE_SUB(NOW(), INTERVAL 1 MINUTE)
+         LIMIT 1'
+    );
+    $st->execute([$u['id']]);
+    if ($st->fetch()) {
+        $pdo->rollBack();
+        respond(['message' => $genericMessage], 202);
+    }
+
+    $token = bin2hex(random_bytes(32));
+    $tokenHash = hash('sha256', $token);
+    $resetLink = passwordResetLink($token);
     $pdo->prepare('UPDATE password_resets SET used_at = NOW() WHERE user_id = ? AND used_at IS NULL')
         ->execute([$u['id']]);
-    $pdo->prepare('INSERT INTO password_resets (user_id, token, expires_at) VALUES (?, ?, DATE_ADD(NOW(), INTERVAL 15 MINUTE))')
-        ->execute([$u['id'], $code]);
+    $pdo->prepare('INSERT INTO password_resets (user_id, token, expires_at) VALUES (?, ?, DATE_ADD(NOW(), INTERVAL 30 MINUTE))')
+        ->execute([$u['id'], $tokenHash]);
+    $pdo->commit();
 
-    respond([
-        'message' => 'Kode reset password berhasil dibuat (berlaku 15 menit).',
-        'reset_code' => $code,
-        'role' => $u['role'],
-    ]);
+    if (!sendPasswordResetEmail($email, $u['nama'], $resetLink)) {
+        $pdo->prepare('UPDATE password_resets SET used_at = NOW() WHERE token = ? AND used_at IS NULL')
+            ->execute([$tokenHash]);
+        error_log('PawMatch could not hand a password reset email to the configured mail transport.');
+        respond(['message' => 'Email reset tidak dapat dikirim. Periksa konfigurasi SMTP XAMPP dan coba lagi.'], 503);
+    }
+
+    respond(['message' => $genericMessage], 202);
 }
 
 if ($aksi === 'reset_password') {
     ensureAuthSchema($pdo);
-    $email = strtolower(trim($d['email'] ?? ''));
-    $code = strtoupper(trim($d['code'] ?? ''));
+    $token = trim($d['token'] ?? '');
     $pass = $d['password'] ?? '';
 
-    if ($email === '' || $code === '' || $pass === '') respond(['message' => 'Semua kolom wajib diisi'], 400);
+    if (!preg_match('/\A[a-f0-9]{64}\z/i', $token) || $pass === '') {
+        respond(['message' => 'Tautan reset tidak valid atau sudah kedaluwarsa'], 400);
+    }
     if (strlen($pass) < 6) respond(['message' => 'Kata sandi baru minimal 6 karakter'], 400);
 
+    $pdo->beginTransaction();
     $st = $pdo->prepare(
         'SELECT pr.id AS reset_id, u.id AS user_id, u.role, u.email
          FROM password_resets pr
          JOIN users u ON pr.user_id = u.id
-         WHERE u.email = ? AND pr.token = ? AND pr.used_at IS NULL AND pr.expires_at >= NOW()
-         ORDER BY pr.id DESC LIMIT 1'
+         WHERE pr.token = ? AND pr.used_at IS NULL AND pr.expires_at >= NOW()
+         ORDER BY pr.id DESC LIMIT 1
+         FOR UPDATE'
     );
-    $st->execute([$email, $code]);
+    $st->execute([hash('sha256', $token)]);
     $row = $st->fetch();
-    if (!$row) respond(['message' => 'Kode reset tidak valid atau sudah kedaluwarsa'], 400);
+    if (!$row) {
+        $pdo->rollBack();
+        respond(['message' => 'Tautan reset tidak valid atau sudah kedaluwarsa'], 400);
+    }
 
-    $pdo->beginTransaction();
     $pdo->prepare('UPDATE users SET password = ? WHERE id = ?')
         ->execute([password_hash($pass, PASSWORD_DEFAULT), $row['user_id']]);
     $pdo->prepare('UPDATE password_resets SET used_at = NOW() WHERE id = ?')

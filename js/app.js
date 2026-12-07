@@ -219,9 +219,11 @@ function updateNavbarSession() {
         const firstName = USER.nama.split(' ')[0];
         const profileAction = isAdmin() ? 'Profil Admin' : 'Reset Password';
         loginBtn.outerHTML = `
-            <span class="small me-2">Hai, ${firstName}</span>
-            <button type="button" onclick="bukaResetPasswordModal()" class="btn btn-line btn-sm me-2">${profileAction}</button>
-            <a href="#" onclick="logout(); return false" class="btn btn-line me-2">Keluar</a>
+            <div class="d-flex align-items-center gap-2 flex-wrap mt-2 mt-lg-0">
+                <span class="chip ok mb-0">Hai, ${firstName}</span>
+                <button type="button" onclick="bukaResetPasswordModal()" class="btn btn-line btn-sm">${profileAction}</button>
+                <a href="#" onclick="logout(); return false" class="btn btn-line btn-sm">Keluar</a>
+            </div>
         `;
     }
 }
