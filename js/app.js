@@ -13,6 +13,136 @@ const $ = selector => document.querySelector(selector);
 const wl = () => WISH;
 const isAdmin = () => Boolean(USER && USER.role === 'admin');
 
+const passwordEyeIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.7"/></svg>';
+
+function initializePasswordToggles(root = document) {
+    root.querySelectorAll('[data-password-toggle]').forEach(button => {
+        button.innerHTML = passwordEyeIcon;
+    });
+}
+
+initializePasswordToggles();
+
+document.addEventListener('click', event => {
+    const button = event.target.closest('[data-password-toggle]');
+    if (!button) return;
+
+    const input = document.getElementById(button.dataset.passwordToggle);
+    if (!input) return;
+
+    const show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    button.setAttribute('aria-pressed', String(show));
+    button.setAttribute('aria-label', show ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi');
+    button.title = show ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi';
+});
+
+document.addEventListener('reset', event => {
+    event.target.querySelectorAll('[data-password-toggle]').forEach(button => {
+        const input = document.getElementById(button.dataset.passwordToggle);
+        if (input) input.type = 'password';
+        button.setAttribute('aria-pressed', 'false');
+        button.setAttribute('aria-label', 'Tampilkan kata sandi');
+        button.title = 'Tampilkan kata sandi';
+    });
+});
+
+const TABLE_ROWS_PER_PAGE = 6;
+
+function paginateTable(table) {
+    const tbody = table.tBodies[0];
+    const responsive = table.closest('.table-responsive');
+    if (!tbody || !responsive) return;
+
+    let controls = responsive.nextElementSibling;
+    if (!controls || !controls.classList.contains('table-pagination')) {
+        controls = document.createElement('div');
+        controls.className = 'table-pagination';
+        responsive.insertAdjacentElement('afterend', controls);
+    }
+
+    const rows = Array.from(tbody.rows);
+    const pageCount = Math.ceil(rows.length / TABLE_ROWS_PER_PAGE);
+    const page = Math.min(
+        Math.max(Number(table.dataset.currentPage) || 1, 1),
+        Math.max(pageCount, 1)
+    );
+    const firstRow = (page - 1) * TABLE_ROWS_PER_PAGE;
+    const lastRow = Math.min(firstRow + TABLE_ROWS_PER_PAGE, rows.length);
+    table.dataset.currentPage = String(page);
+
+    rows.forEach((row, index) => {
+        row.hidden = pageCount > 1 && (index < firstRow || index >= lastRow);
+    });
+
+    const hasEmptyMessage = rows.length === 1
+        && rows[0].cells.length === 1
+        && rows[0].cells[0].hasAttribute('colspan');
+    if (rows.length === 0 || hasEmptyMessage) {
+        controls.classList.add('d-none');
+        controls.innerHTML = '';
+        return;
+    }
+
+    const pageButton = (target, label, disabled = false, active = false, ariaLabel = label) => `
+        <li class="page-item ${disabled ? 'disabled' : ''} ${active ? 'active' : ''}">
+            <button type="button" class="page-link" data-page="${target}" aria-label="${ariaLabel}"
+                ${disabled ? 'disabled' : ''} ${active ? 'aria-current="page"' : ''}>${label}</button>
+        </li>`;
+
+    const pageNumbers = [];
+    const visiblePageCount = 9;
+    let firstPage = Math.max(1, page - Math.floor(visiblePageCount / 2));
+    let lastPage = Math.min(pageCount, firstPage + visiblePageCount - 1);
+    firstPage = Math.max(1, lastPage - visiblePageCount + 1);
+
+    if (firstPage > 1) pageNumbers.push(pageButton(1, '1', false, page === 1));
+    if (firstPage > 2) pageNumbers.push('<li class="page-item disabled"><span class="page-link">...</span></li>');
+    for (let number = firstPage; number <= lastPage; number++) {
+        if (number === 1 && firstPage > 1) continue;
+        pageNumbers.push(pageButton(number, String(number), number === page, number === page, `Halaman ${number}`));
+    }
+    if (lastPage < pageCount - 1) pageNumbers.push('<li class="page-item disabled"><span class="page-link">...</span></li>');
+    if (lastPage < pageCount) pageNumbers.push(pageButton(pageCount, String(pageCount), false, page === pageCount));
+
+    controls.classList.remove('d-none');
+    controls.innerHTML = `
+        <small class="text-secondary">Menampilkan ${firstRow + 1}-${lastRow} dari ${rows.length} data</small>
+        <nav aria-label="Navigasi halaman tabel">
+            <ul class="pagination pagination-sm">
+                ${pageButton(1, '&laquo;', page === 1, false, 'Halaman pertama')}
+                ${pageButton(page - 1, '&lsaquo;', page === 1, false, 'Halaman sebelumnya')}
+                ${pageNumbers.join('')}
+                ${pageButton(page + 1, '&rsaquo;', page === pageCount, false, 'Halaman berikutnya')}
+                ${pageButton(pageCount, '&raquo;', page === pageCount, false, 'Halaman terakhir')}
+            </ul>
+        </nav>`;
+
+    controls.querySelectorAll('button[data-page]:not(:disabled)').forEach(button => {
+        button.addEventListener('click', () => {
+            table.dataset.currentPage = button.dataset.page;
+            paginateTable(table);
+        });
+    });
+}
+
+function initializeTablePagination() {
+    document.querySelectorAll('table').forEach(table => {
+        const tbody = table.tBodies[0];
+        if (!tbody || table.dataset.paginationReady) return;
+
+        table.dataset.paginationReady = 'true';
+        paginateTable(table);
+        new MutationObserver(() => paginateTable(table)).observe(tbody, { childList: true });
+    });
+}
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initializeTablePagination, { once: true });
+} else {
+    initializeTablePagination();
+}
+
 // ----------------------------------------------------------------------------
 // Helper HTTP / Backend API
 // ----------------------------------------------------------------------------
@@ -87,9 +217,10 @@ function updateNavbarSession() {
     const loginBtn = navCollapse.querySelector('a[href="login.html"]');
     if (loginBtn && USER) {
         const firstName = USER.nama.split(' ')[0];
+        const profileAction = isAdmin() ? 'Profil Admin' : 'Reset Password';
         loginBtn.outerHTML = `
             <span class="small me-2">Hai, ${firstName}</span>
-            <button type="button" onclick="bukaResetPasswordModal()" class="btn btn-line btn-sm me-2">Reset Password</button>
+            <button type="button" onclick="bukaResetPasswordModal()" class="btn btn-line btn-sm me-2">${profileAction}</button>
             <a href="#" onclick="logout(); return false" class="btn btn-line me-2">Keluar</a>
         `;
     }
@@ -106,21 +237,30 @@ function bukaResetPasswordModal() {
                 <div class="modal-dialog">
                     <form class="modal-content" id="userResetPwForm">
                         <div class="modal-header">
-                            <h5 class="modal-title serif">Reset / Ubah Password</h5>
+                            <h5 class="modal-title serif">${isAdmin() ? 'Profil Admin · Ubah Kata Sandi' : 'Reset / Ubah Password'}</h5>
                             <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                         </div>
                         <div class="modal-body">
                             <div class="mb-3" id="oldPwGroup">
                                 <label class="form-label">Kata sandi saat ini</label>
-                                <input type="password" class="form-control" id="uOldPw" placeholder="Masukkan kata sandi lama">
+                                <div class="input-group">
+                                    <input type="password" class="form-control" id="uOldPw" placeholder="Masukkan kata sandi lama">
+                                    <button class="btn btn-line password-toggle" type="button" data-password-toggle="uOldPw" aria-label="Tampilkan kata sandi" aria-pressed="false"></button>
+                                </div>
                             </div>
                             <div class="mb-3">
                                 <label class="form-label">Kata sandi baru (minimal 6 karakter)</label>
-                                <input type="password" class="form-control" id="uNewPw" minlength="6" required placeholder="Masukkan kata sandi baru">
+                                <div class="input-group">
+                                    <input type="password" class="form-control" id="uNewPw" minlength="6" required placeholder="Masukkan kata sandi baru">
+                                    <button class="btn btn-line password-toggle" type="button" data-password-toggle="uNewPw" aria-label="Tampilkan kata sandi" aria-pressed="false"></button>
+                                </div>
                             </div>
                             <div class="mb-2">
                                 <label class="form-label">Konfirmasi kata sandi baru</label>
-                                <input type="password" class="form-control" id="uConfirmPw" minlength="6" required placeholder="Ulangi kata sandi baru">
+                                <div class="input-group">
+                                    <input type="password" class="form-control" id="uConfirmPw" minlength="6" required placeholder="Ulangi kata sandi baru">
+                                    <button class="btn btn-line password-toggle" type="button" data-password-toggle="uConfirmPw" aria-label="Tampilkan kata sandi" aria-pressed="false"></button>
+                                </div>
                             </div>
                             <div id="uPwMsg" class="small mt-2"></div>
                         </div>
@@ -133,6 +273,7 @@ function bukaResetPasswordModal() {
             </div>
         `;
         document.body.appendChild(wrap.firstElementChild);
+        initializePasswordToggles(document.getElementById('userResetPwModal'));
 
         document.getElementById('userResetPwForm').onsubmit = async e => {
             e.preventDefault();

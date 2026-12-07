@@ -1,5 +1,5 @@
 <?php
-// Khusus admin: statistik, pengajuan, admin_buat, status, hewan_simpan, hewan_hapus
+// Khusus admin: statistik, pengajuan, pengelolaan admin, status, hewan
 require 'config.php';
 requireAdmin();
 $aksi = $_GET['aksi'] ?? '';
@@ -29,6 +29,24 @@ if ($aksi === 'pengajuan') {
     )->fetchAll());
 }
 
+if ($aksi === 'riwayat_adopsi') {
+    respond($pdo->query(
+        "SELECT h.id AS hewan_id, h.nama AS nama_hewan, h.jenis, h.ras,
+                a.created_at AS tanggal_pengajuan, a.alasan,
+                u.nama AS nama_pengadopsi, u.email AS email_pengadopsi
+         FROM hewan h
+         LEFT JOIN adopsi a ON a.id = (
+             SELECT a2.id FROM adopsi a2
+             WHERE a2.hewan_id = h.id AND a2.status = 'diterima'
+             ORDER BY a2.created_at DESC, a2.id DESC
+             LIMIT 1
+         )
+         LEFT JOIN users u ON u.id = a.user_id
+         WHERE h.status = 'diadopsi'
+         ORDER BY COALESCE(a.created_at, h.created_at) DESC, h.id DESC"
+    )->fetchAll());
+}
+
 if ($aksi === 'log_aktivitas') {
     respond($pdo->query(
         'SELECT l.id, l.aksi, l.detail, l.created_at, u.nama AS nama_admin, u.email AS email_admin
@@ -39,9 +57,9 @@ if ($aksi === 'log_aktivitas') {
     )->fetchAll());
 }
 
-if ($aksi === 'users_list') {
+if ($aksi === 'admins_list') {
     respond($pdo->query(
-        'SELECT id, nama, email, role, created_at FROM users ORDER BY role DESC, nama ASC'
+        "SELECT id, nama, email, created_at FROM users WHERE role = 'admin' ORDER BY nama ASC, id ASC"
     )->fetchAll());
 }
 
@@ -49,28 +67,43 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') respond(['message' => 'Method harus P
 $contentType = $_SERVER['CONTENT_TYPE'] ?? '';
 $d = stripos($contentType, 'multipart/form-data') === 0 ? $_POST : body();
 
-if ($aksi === 'admin_buat') {
+if ($aksi === 'admin_simpan') {
     $nama = trim($d['nama'] ?? '');
     $email = strtolower(trim($d['email'] ?? ''));
     $password = $d['password'] ?? '';
+    $id = (int)($d['id'] ?? 0);
 
-    if ($nama === '' || $email === '' || $password === '') {
-        respond(['message' => 'Nama, email, dan kata sandi wajib diisi'], 400);
+    if ($nama === '' || $email === '') {
+        respond(['message' => 'Nama dan email wajib diisi'], 400);
     }
     if (strlen($nama) > 100 || !filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 100) {
         respond(['message' => 'Nama atau format email tidak valid'], 400);
     }
-    if (strlen($password) < 6) {
+    if ((!$id && $password === '') || ($password !== '' && strlen($password) < 6)) {
         respond(['message' => 'Kata sandi minimal 6 karakter'], 400);
     }
 
-    $check = $pdo->prepare('SELECT id FROM users WHERE email = ?');
-    $check->execute([$email]);
+    $check = $pdo->prepare('SELECT id FROM users WHERE email = ? AND id <> ?');
+    $check->execute([$email, $id]);
     if ($check->fetch()) respond(['message' => 'Email sudah terdaftar'], 409);
 
     try {
-        $pdo->prepare("INSERT INTO users (nama, email, password, role) VALUES (?, ?, ?, 'admin')")
-            ->execute([$nama, $email, password_hash($password, PASSWORD_DEFAULT)]);
+        if ($id) {
+            $checkAdmin = $pdo->prepare("SELECT id FROM users WHERE id = ? AND role = 'admin'");
+            $checkAdmin->execute([$id]);
+            if (!$checkAdmin->fetch()) respond(['message' => 'Akun admin tidak ditemukan'], 404);
+
+            if ($password !== '') {
+                $pdo->prepare('UPDATE users SET nama = ?, email = ?, password = ? WHERE id = ? AND role = \'admin\'')
+                    ->execute([$nama, $email, password_hash($password, PASSWORD_DEFAULT), $id]);
+            } else {
+                $pdo->prepare('UPDATE users SET nama = ?, email = ? WHERE id = ? AND role = \'admin\'')
+                    ->execute([$nama, $email, $id]);
+            }
+        } else {
+            $pdo->prepare("INSERT INTO users (nama, email, password, role) VALUES (?, ?, ?, 'admin')")
+                ->execute([$nama, $email, password_hash($password, PASSWORD_DEFAULT)]);
+        }
     } catch (PDOException $e) {
         if ($e->getCode() === '23000') {
             respond(['message' => 'Email sudah terdaftar'], 409);
@@ -78,8 +111,55 @@ if ($aksi === 'admin_buat') {
         throw $e;
     }
 
+    if ($id) {
+        if ($id === (int)currentUser()['id']) {
+            $_SESSION['user']['nama'] = $nama;
+            $_SESSION['user']['email'] = $email;
+        }
+        logAdmin($pdo, currentUser()['id'], 'Edit Akun Admin', "Memperbarui akun admin #{$id}: $email");
+        respond(['message' => 'Akun admin berhasil diperbarui']);
+    }
+
     logAdmin($pdo, currentUser()['id'], 'Buat Akun Admin', "Mendaftarkan admin baru: $email");
     respond(['message' => 'Akun admin berhasil dibuat'], 201);
+}
+
+if ($aksi === 'admin_hapus') {
+    $id = (int)($d['id'] ?? 0);
+    $currentId = (int)currentUser()['id'];
+    if ($id <= 0) respond(['message' => 'Akun admin tidak valid'], 400);
+    if ($id === $currentId) respond(['message' => 'Akun admin yang sedang digunakan tidak dapat dihapus'], 400);
+
+    $pdo->beginTransaction();
+    $admins = $pdo->query("SELECT id, email FROM users WHERE role = 'admin' FOR UPDATE")->fetchAll();
+    $target = null;
+    foreach ($admins as $admin) {
+        if ((int)$admin['id'] === $id) {
+            $target = $admin;
+            break;
+        }
+    }
+    if (!$target) {
+        $pdo->rollBack();
+        respond(['message' => 'Akun admin tidak ditemukan'], 404);
+    }
+    if (count($admins) <= 1) {
+        $pdo->rollBack();
+        respond(['message' => 'Admin terakhir tidak dapat dihapus'], 400);
+    }
+
+    try {
+        $pdo->prepare("DELETE FROM users WHERE id = ? AND role = 'admin'")->execute([$id]);
+        $pdo->commit();
+    } catch (PDOException $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        if ($e->getCode() === '23000') {
+            respond(['message' => 'Akun admin memiliki data terkait dan tidak dapat dihapus'], 409);
+        }
+        throw $e;
+    }
+    logAdmin($pdo, $currentId, 'Hapus Akun Admin', "Menghapus akun admin {$target['email']}");
+    respond(['message' => 'Akun admin berhasil dihapus']);
 }
 
 // Update status pengajuan + kirim notifikasi otomatis ke user
@@ -218,23 +298,6 @@ if ($aksi === 'hewan_hapus') {
     }
     logAdmin($pdo, currentUser()['id'], 'Hapus Hewan', "Menghapus hewan: $nama");
     respond(['message' => 'Hewan dihapus']);
-}
-
-if ($aksi === 'reset_user_password') {
-    $userId = (int)($d['user_id'] ?? 0);
-    $newPass = $d['new_password'] ?? '';
-    if ($userId <= 0) respond(['message' => 'Pilih akun terlebih dahulu'], 400);
-    if (strlen($newPass) < 6) respond(['message' => 'Kata sandi baru minimal 6 karakter'], 400);
-
-    $st = $pdo->prepare('SELECT id, nama, email, role FROM users WHERE id = ?');
-    $st->execute([$userId]);
-    $target = $st->fetch();
-    if (!$target) respond(['message' => 'Akun tidak ditemukan'], 404);
-
-    $pdo->prepare('UPDATE users SET password = ? WHERE id = ?')
-        ->execute([password_hash($newPass, PASSWORD_DEFAULT), $userId]);
-    logAdmin($pdo, currentUser()['id'], 'Reset Password Akun', "Mereset password {$target['email']} ({$target['role']})");
-    respond(['message' => "Password untuk {$target['email']} berhasil direset"]);
 }
 
 respond(['message' => 'Aksi tidak dikenal'], 400);

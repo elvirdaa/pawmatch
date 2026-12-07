@@ -14,7 +14,7 @@
         rel="stylesheet"
     >
 
-    <link href="css/style.css" rel="stylesheet">
+    <link href="css/style.css?v=3" rel="stylesheet">
 </head>
 
 <body>
@@ -32,7 +32,7 @@
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 
-    <script src="js/app.js?v=5"></script>
+    <script src="js/app.js?v=8"></script>
 
     <script>
         nav('hewan');
@@ -44,9 +44,18 @@
         };
 
         function tampil() {
-            const p = PETS.find(
-                x => x.id == new URLSearchParams(location.search).get('id')
-            ) || PETS[0];
+            const id = new URLSearchParams(location.search).get('id');
+            const p = id ? PETS.find(x => x.id == id) : PETS[0];
+            if (!p) {
+                $('#d').innerHTML = `
+                    <div class="col-12">
+                        <div class="panel text-center">
+                            Hewan tidak ditemukan atau sudah diadopsi.
+                            <a href="hewan.html">Lihat hewan yang tersedia</a>
+                        </div>
+                    </div>`;
+                return;
+            }
 
             $('#d').innerHTML = `
                 <div class="col-lg-6">

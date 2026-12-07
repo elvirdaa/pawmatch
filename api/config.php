@@ -58,7 +58,16 @@ function requireLogin() {
 
 function requireAdmin() {
     $u = requireLogin();
-    if ($u['role'] !== 'admin') respond(['message' => 'Akses khusus admin'], 403);
+    $st = $GLOBALS['pdo']->prepare('SELECT role FROM users WHERE id = ?');
+    $st->execute([(int)$u['id']]);
+    $role = $st->fetchColumn();
+    if ($role === false) {
+        unset($_SESSION['user']);
+        respond(['message' => 'Akun admin tidak ditemukan. Silakan masuk kembali'], 401);
+    }
+    if ($role !== 'admin' || $u['role'] !== 'admin') {
+        respond(['message' => 'Akses khusus admin'], 403);
+    }
     return $u;
 }
 

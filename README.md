@@ -4,13 +4,15 @@ Platform adopsi hewan berbasis web. **Frontend:** HTML, CSS, Bootstrap 5, JavaSc
 
 ## Fitur utama
 - Register & login (password di-hash `password_hash`, sesi PHP) + **Google OAuth 2.0**
-- **Reset password** untuk pengguna dan admin (via "Lupa kata sandi?" di halaman login maupun menu Reset Password setelah login)
+- **Reset password** tersedia melalui "Lupa kata sandi?" di halaman login; setelah login, pengguna dan admin dapat mengubah kata sandi dari profil
 - Pendaftaran mandiri hanya untuk akun pengguna; admin lama dapat mendaftarkan admin baru melalui Dashboard Admin
 - Cari & filter hewan, detail hewan, skor kecocokan (match) berdasarkan preferensi
+- Hewan yang sudah diadopsi disembunyikan dari katalog pengguna dan tersedia di menu Riwayat Adopsi admin
 - Wishlist/favorit per user
 - Pengajuan adopsi + riwayat status
 - Notifikasi otomatis saat status pengajuan berubah
-- Dashboard admin (statistik, terima/tolak pengajuan, CRUD hewan, reset password akun, log aktivitas)
+- Dashboard admin (statistik, terima/tolak pengajuan, kelola hewan yang belum diadopsi, riwayat adopsi, CRUD akun admin, log aktivitas)
+- Tabel dashboard ditampilkan dengan pagination 6 baris per halaman agar daftar panjang tetap ringkas
 
 ## Konfigurasi Google OAuth (Opsional)
 1. Buka [Google Cloud Console](https://console.cloud.google.com/) → **APIs & Services** → **Credentials**.
@@ -27,7 +29,7 @@ Platform adopsi hewan berbasis web. **Frontend:** HTML, CSS, Bootstrap 5, JavaSc
 5. Buat admin pertama dari Command Prompt:
    `C:\xampp\php\php.exe C:\xampp\htdocs\pawmatch\api\setup_admin.php`
    Akun awal: `admin@pawmatch.test` / `admin123`. Segera ganti kata sandi setelah login.
-6. Setelah login, admin dapat membuka menu **Daftarkan Admin** di Dashboard Admin untuk membuat akun admin tambahan.
+6. Setelah login, admin dapat membuka menu **Daftarkan Admin** di Dashboard Admin untuk membuat, mengedit, atau menghapus akun admin. Saat mengedit, kata sandi boleh dikosongkan agar tidak berubah; admin yang sedang login dan admin terakhir tidak dapat dihapus.
 7. Buka `http://localhost/pawmatch/index.html`.
 
 ## Struktur

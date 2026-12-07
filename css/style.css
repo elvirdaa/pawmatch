@@ -46,6 +46,63 @@ a {
     color: var(--mute) !important;
 }
 
+.password-toggle {
+    position: relative;
+    min-width: 46px;
+    padding: .375rem .75rem;
+}
+
+.password-toggle svg {
+    width: 1.15rem;
+    height: 1.15rem;
+    vertical-align: middle;
+}
+
+.password-toggle[aria-pressed="true"]::after {
+    position: absolute;
+    width: 1.35rem;
+    height: 2px;
+    background: currentColor;
+    content: "";
+    transform: rotate(-45deg);
+}
+
+.table-pagination {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .75rem;
+    margin-top: 1rem;
+}
+
+.table-pagination .pagination {
+    margin-bottom: 0;
+}
+
+.table-pagination .page-link {
+    min-width: 2.25rem;
+    color: var(--ink);
+    text-align: center;
+}
+
+.table-pagination .page-item.active .page-link {
+    color: var(--ink);
+    background-color: var(--brand);
+    border-color: var(--brand);
+}
+
+@media (max-width: 575.98px) {
+    .table-pagination {
+        justify-content: center;
+    }
+
+    .table-pagination > small {
+        width: 100%;
+        text-align: center;
+    }
+}
+
 /* ==============================
    TOMBOL
 ============================== */

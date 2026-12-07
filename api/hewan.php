@@ -2,7 +2,9 @@
 // GET: daftar hewan (publik). Jika user login & sudah isi preferensi, ikut dihitung skor match.
 require 'config.php';
 
-$hewan = $pdo->query('SELECT * FROM hewan ORDER BY id')->fetchAll();
+$hewan = $pdo->query(
+    "SELECT * FROM hewan WHERE status IS NULL OR status <> 'diadopsi' ORDER BY id"
+)->fetchAll();
 
 $u = currentUser();
 $pref = null;
